@@ -1,0 +1,143 @@
+import XCTest
+@testable import MTW4Core
+
+final class ProtocolTests: XCTestCase {
+    func testBatteryGetFrameMatchesProtocolNotes() throws {
+        let pdu = GaiaPDU(vendor: 0x0495, command: 0x0603, payload: Data())
+        let frame = try GaiaFraming.encode(pdu)
+        XCTAssertEqual(Array(frame), [0xFF, 0x03, 0x00, 0x00, 0x04, 0x95, 0x06, 0x03])
+    }
+
+    func testDeframerAcceptsSplitReads() throws {
+        let deframer = GaiaDeframer()
+        let first = try deframer.push(Data([0xFF, 0x03, 0x00, 0x03, 0x04]))
+        XCTAssertTrue(first.isEmpty)
+        let second = try deframer.push(Data([0x95, 0x07, 0x03, 0x50, 0x4B, 0x62]))
+        XCTAssertEqual(second.count, 1)
+        XCTAssertEqual(second[0].vendor, 0x0495)
+        XCTAssertEqual(second[0].command, 0x0703)
+        XCTAssertEqual(Array(second[0].payload), [0x50, 0x4B, 0x62])
+    }
+
+    func testDeframerRejectsChecksumFlag() {
+        let deframer = GaiaDeframer()
+        XCTAssertThrowsError(try deframer.push(Data([0xFF, 0x03, 0x01, 0x00, 0x04, 0x95, 0x07, 0x03, 0x00])))
+    }
+
+    func testFirmwareCompareAndGate() {
+        XCTAssertLessThan(
+            FirmwareVersion(major: 5, minor: 13, patch: 0),
+            FirmwareVersion.minimumSupported
+        )
+        XCTAssertFalse(
+            FirmwareVersion(major: 5, minor: 13, patch: 1) < FirmwareVersion.minimumSupported
+        )
+        XCTAssertFalse(
+            FirmwareVersion(major: 5, minor: 22, patch: 1) < FirmwareVersion.minimumSupported
+        )
+    }
+
+    func testBatteryDecoderAcceptsUnknownSentinel() throws {
+        let request = CommandCatalog.read("Battery", command: 0x0603)
+        let decoded = try Decoders.decode(request: request, payload: Data([80, 255, 90]))
+        XCTAssertEqual(decoded.text, "L 80% / R unknown / Case 90%")
+        let levels = try Decoders.decodeBatteryLevels(Data([80, 255, 90]), request: request)
+        XCTAssertEqual(levels.left, 80)
+        XCTAssertNil(levels.right)
+        XCTAssertEqual(levels.caseLevel, 90)
+    }
+
+    func testBatteryDecoderRejectsOutOfRange() {
+        let request = CommandCatalog.read("Battery", command: 0x0603)
+        XCTAssertThrowsError(try Decoders.decode(request: request, payload: Data([101, 10, 10])))
+    }
+
+    func testBatteryTypesAcceptUnknownSentinel() throws {
+        let request = CommandCatalog.read("Battery types", command: 0x060E)
+        let decoded = try Decoders.decode(request: request, payload: Data([0x05, 0xFF]))
+        XCTAssertEqual(decoded.text, "MBT, unknown")
+        XCTAssertThrowsError(try Decoders.decode(request: request, payload: Data([0x06])))
+    }
+
+    func testANCModesRequireExactTable() throws {
+        let request = CommandCatalog.read("ANC modes", command: 0x1A01)
+        let decoded = try Decoders.decode(request: request, payload: Data([1, 0, 2, 0, 3, 1]))
+        XCTAssertEqual(decoded.text, "anti-wind 0, comfort 0, adaptive 1")
+        XCTAssertThrowsError(try Decoders.decode(request: request, payload: Data([1, 0, 2, 0])))
+    }
+
+    func testANCProductModeMapping() {
+        let antiWind = DeviceStatus(
+            battery: BatteryLevels(left: 80, right: 80, caseLevel: 90, reportedCount: 3),
+            ancEnabled: true,
+            ancModes: ANCModeTable(antiWind: 1, comfort: 0, adaptive: 0),
+            transparentHearingEnabled: false
+        )
+        XCTAssertEqual(antiWind.ancProductMode, .antiWind)
+
+        let on = DeviceStatus(
+            battery: BatteryLevels(left: 80, right: 80, caseLevel: 90, reportedCount: 3),
+            ancEnabled: true,
+            ancModes: ANCModeTable(antiWind: 0, comfort: 0, adaptive: 1),
+            transparentHearingEnabled: true
+        )
+        XCTAssertEqual(on.ancProductMode, .on)
+
+        let off = DeviceStatus(
+            battery: BatteryLevels(left: 80, right: 80, caseLevel: 90, reportedCount: 3),
+            ancEnabled: false,
+            ancModes: ANCModeTable(antiWind: 1, comfort: 0, adaptive: 0),
+            transparentHearingEnabled: false
+        )
+        XCTAssertEqual(off.ancProductMode, .off)
+    }
+
+    func testModelIDRequiresMTW4() throws {
+        let request = CommandCatalog.read("Model ID", command: 0x1206)
+        let decoded = try Decoders.decode(request: request, payload: Data("MTW4 Graphite".utf8) + Data([0x00]))
+        XCTAssertEqual(decoded.text, "MTW4 Graphite")
+        XCTAssertThrowsError(try Decoders.decode(request: request, payload: Data("MOMENTUM 4".utf8)))
+    }
+
+    func testCatalogReadsPowerOffTimerOnly() {
+        let timerReads = CommandCatalog.staticReadsAfterGate().filter { $0.command == 0x0601 }
+        XCTAssertEqual(timerReads.map(\.payload), [Data([0x00])])
+    }
+
+    func testCatalogReadsTW4MMIGesturesOnly() {
+        let mmiReads = CommandCatalog.staticReadsAfterGate().filter { $0.command == 0x1601 }
+        XCTAssertEqual(
+            mmiReads.map(\.payload),
+            [
+                Data([0, 1]), Data([0, 2]), Data([0, 3]), Data([0, 4]),
+                Data([1, 1]), Data([1, 2]), Data([1, 3]), Data([1, 4]),
+            ]
+        )
+    }
+
+    func testCatalogSkipsQualcommVoiceUIReads() {
+        let voiceReads = CommandCatalog.staticReadsAfterGate().filter {
+            $0.vendor == GaiaVendor.qualcomm && ($0.command == 0x0600 || $0.command == 0x0602)
+        }
+        XCTAssertTrue(voiceReads.isEmpty)
+    }
+
+    func testStatusReadsStayOnAllowlist() throws {
+        for request in CommandCatalog.statusReads {
+            XCTAssertNoThrow(try CommandCatalog.assertReadable(request))
+        }
+        XCTAssertEqual(
+            CommandCatalog.statusReads.map(\.command),
+            [0x0603, 0x1A05, 0x1A01, 0x1805]
+        )
+    }
+
+    func testWritesStayDisabled() {
+        XCTAssertThrowsError(try CommandCatalog.write("ANC status", command: 0x1A04, payload: Data([0x01])))
+        XCTAssertThrowsError(
+            try CommandCatalog.assertReadable(
+                CommandCatalog.read("Register notification", command: 0x0007, payload: Data([0x03]))
+            )
+        )
+    }
+}

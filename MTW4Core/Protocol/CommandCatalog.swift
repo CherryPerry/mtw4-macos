@@ -71,8 +71,6 @@ public enum CommandCatalog {
         GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1406),
         GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1600),
         GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1604),
-        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1A02),
-        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1A03),
         GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1C00),
         GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1E00),
         GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1E01),

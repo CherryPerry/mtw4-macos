@@ -20,13 +20,10 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 
 ## Behavior
 
-- RFCOMM UUID is `A2129FF3-081B-4C45-8AFE-469D9C4842EC`. Look up the SDP record; use the cached record first.
-- Frames are `FF 03 00 <payload_len>` with checksum off.
-- One GAIA command in flight. Serialize on the matching response or error ID.
+- Framing, command IDs, payload layouts, RFCOMM UUID, and ANC product-mode mapping follow the protocol doc.
 - `CommandCatalog.assertReadable` is the send gate. Writes stay disabled through `CommandCatalog.write`.
 - Unexpected frames, vendors, payloads, and unsolicited PDUs fail closed.
 - Identity gate: model ID contains `MTW4`, firmware `>= 5.13.1`.
-- TW4 Transparent Hearing uses `0x1800`–`0x1805`. Keep Momentum 4 `0x1A02` / `0x1A03` on the blocked list.
 - Public types used by the apps stay `public`.
 - `PairedDevices.connectedTW4` returns a TW 4 from the connected-device list.
 - `PairedDevices.preferredTW4` selects a connected TW 4 first, then any paired TW 4.
@@ -35,9 +32,7 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 
 ## Status reads used by MTW4
 
-`CommandCatalog.statusReads`: battery `0x0603`, ANC status `0x1A05`, ANC modes `0x1A01`, Transparent Hearing status `0x1805`.
-
-ANC product mode: status off → Off; status on and anti-wind `> 0` → Anti-wind; otherwise On.
+`CommandCatalog.statusReads`: battery, ANC status, ANC modes, Transparent Hearing status.
 
 ## Verify
 

@@ -15,7 +15,7 @@ Import protocol, transport, and models from `MTW4Core`. Keep this target limited
 
 ## Read path
 
-1. Watch Bluetooth devices through `BluetoothLinkMonitor` and discover MOMENTUM TW 4 automatically. Do not show a device picker.
+1. Watch Bluetooth devices through `BluetoothLinkMonitor` and discover MOMENTUM TW 4 automatically. Do not show a device picker, Connect button, or Disconnect button. The session follows the headphone link.
 2. Open RFCOMM through `RFCOMMSession` automatically, including the same baseband open that Debug uses when the Classic link is down.
 3. If the earbuds disconnect, show that in the UI and wait for a system connect callback.
 4. Run `CommandCatalog.identityReads` and apply the firmware gate.
@@ -31,8 +31,6 @@ Displayed fields:
 ## Behavior
 
 - Stay read-only. Send only catalogued GET requests.
-- Auto-connect when a TW 4 is found at launch, and again when a system connect callback reports the earbuds connected.
-- Do not show Connect or Disconnect buttons. The session follows the headphone link.
 - Keep Refresh for a manual status re-read while the session is open.
 - Fail closed on protocol or transport errors: disconnect, clear status, show the error, then retry while the TW 4 is still present.
 - Session and transport diagnostics go through `AppLog` to the system log tree. Do not add a packet log pane to this app.
@@ -45,4 +43,4 @@ Displayed fields:
 xcodebuild -project MTW4-MacOS.xcodeproj -scheme MTW4 -configuration Debug build
 ```
 
-Done when the app builds and the status screen still shows only battery, ANC, and Transparent Hearing.
+Done when the app builds and the status screen still shows only the displayed fields.

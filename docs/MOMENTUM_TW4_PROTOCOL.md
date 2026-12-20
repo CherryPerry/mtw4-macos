@@ -11,8 +11,6 @@ Primary sources:
 - `com.sennheiser.control/assets/app/bundle.js` — transport, framing, `Tw4Product`, EQ math
 - `jadx-out/sources/com/sennheiser/bluetooth/` — Android RFCOMM / GATT I/O
 
-Do **not** copy Momentum 4 ANC/transparency commands onto TW4. TW4 has no `ANC_Transparency` (`0x1A02` / `0x1A03`) in `tw4.json`. Transparency is the Transparent Hearing feature (`0x1800`–`0x1805`).
-
 ---
 
 ## 1. Device identity
@@ -70,12 +68,10 @@ TW3 / Momentum 4 gate Classic on `rfcommMinVersion = 2.11.26`. TW4 does not.
 On macOS:
 
 1. Pair the earbuds as a normal Bluetooth audio device (A2DP).
-2. Open an RFCOMM channel to UUID `A2129FF3-081B-4C45-8AFE-469D9C4842EC`.
+2. Open an RFCOMM channel to the GAIA3 UUID in the table above.
 3. Exchange framed GAIA v3 PDUs on that socket.
 
-**Live macOS GET pass:** UUID `A2129FF3-081B-4C45-8AFE-469D9C4842EC` was present in the cached SDP records. The matching service was named GAIA. RFCOMM channel **12** was that device’s advertisement at the time. Look up the UUID and open the channel from the record. Do not hardcode 12.
-
-On this Mac, `IOBluetoothDevice.performSDPQuery` returned status 0 and `sdpQueryComplete` never arrived. Use the cached UUID lookup first. Run a live SDP query only when the cache has no GAIA3 record.
+Look up the UUID in the SDP record and open the channel from that record. Use the cached UUID lookup first. Run a live SDP query only when the cache has no GAIA3 record. Live SDP, channel, and framing observations are in §13.
 
 **DUMP:** whether the UUID is advertised before pairing, whether Classic control works while A2DP is idle, and whether the SDP cache still contains GAIA after a Bluetooth or OS restart.
 
@@ -276,9 +272,9 @@ Send one register per feature. Response `0x0107`. Error `0x0187`.
 6. If using find-device (fw ≥ 5.8.17), register **22**. Auracast (fw ≥ 5.13.1) uses **21**. Personalized sound uses **16**. Fit test uses **15**.
 7. Read current state: battery `0x0603`, charging `0x0602`, ANC status `0x1A05`, ANC modes `0x1A01`, TH status `0x1805`, TH level `0x1803`, audio mode `0x0804`.
 
-Notification registration is required to receive unsolicited updates. A GET-only client can skip `0x0007`. The macOS GET pass read identity, battery, sound, ANC, Transparent Hearing, EQ, MMI, paired devices, personalization, find-device `0x2C03`, Auracast `0x2A22` / `0x2A25`, and case identity with no registration.
+Notification registration is required to receive unsolicited updates. A GET-only client can skip `0x0007`. Live GET coverage with no registration is in §13.
 
-No authentication handshake was found in the TW4 model or product class. Commands are sent in the clear on the bonded link. The live GET pass sent GAIA commands immediately after RFCOMM opened.
+No authentication handshake was found in the TW4 model or product class. Commands are sent in the clear on the bonded link.
 
 Typical timeouts in the model: 6–10 s. Battery uses `send_command_timeout` **9000** ms. Firmware version uses **10000** ms.
 
@@ -377,8 +373,6 @@ Also available: `GetBatteryTypes` `0x060E` (UINT8 repeating). Not required for a
 | 5 | `MBT` |
 | 255 | unknown |
 
-Live GET payload: `05 FF` (`MBT`, unknown).
-
 ---
 
 ## 7. Noise control (ANC + Transparent Hearing)
@@ -463,8 +457,6 @@ Because the official app skips `setValue` when `value` is `0`, a custom client s
 Get path for the slider feature returns `TransparentHearing.value` as-is.
 
 `0x1800` / `0x1801` is **pause-on-full-transparency**, not the on/off switch. On/off is `0x1804` / `0x1805`.
-
-There is no TW4 command pair `0x1A02` / `0x1A03`.
 
 ---
 
@@ -554,18 +546,6 @@ Gen1 set payload built by `generateCommandParamsFromGainConfiguration`:
   0
 ]
 ```
-
-Numeric form:
-
-```
-[17, 257, 60*master, 272, 11, 273, 270, 274, 60*g0, 275, 2048,
- 288, 11, 289, 975, 290, 60*g1, 291, 2896,
- 304, 11, 305, 4500, 306, 60*g2, 307, 2896,
- 320, 11, 321, 19500, 322, 60*g3, 323, 2896,
- 0]
-```
-
-`qFactor[0] = 0.5` → `4096 * 0.5 = 2048`. Other Q values `1/√2` → `≈ 2896`.
 
 Refresh helpers in the same class:
 
@@ -665,9 +645,9 @@ Codec map (`0x0800`):
 | Function | Set | Get | Payload |
 |---|---|---|---|
 | Audio prompt mode | `0x0801` | `0x0802` | UINT8 `0` tone+voice off, `1` tone on, `2` tone+voice on |
-| Prompt language | (set cmd missing in model dump) | `0x0807` | UINT8 `0` EN … `7` KO |
+| Prompt language | (set cmd missing in model dump) | `0x0807` | UINT8 language index. Map below |
 | Auto lock / touch lock | `0x1606` | `0x1607` | UINT8 `0` off, `1` on. ntf `0x1687` |
-| Auto-off timer | `0x0600` | `0x0601` | set: UINT8 timer id + UINT16 seconds. Timer `0` = power-off, `1` = limbo. Live GET `0x0601 [00]` succeeded. Live GET `0x0601 [01]` returned invalid parameter `0x05`. |
+| Auto-off timer | `0x0600` | `0x0601` | set: UINT8 timer id + UINT16 seconds. Timer `0` = power-off, `1` = limbo. Live GET results are in §13. |
 | Physical state | — | `0x0402` | UINT8 left, UINT8 right. ntf `0x0482` |
 | Reboot | `0x060F` | — | empty. fw ≥ `5.3.0` |
 | Factory reset | `0x0040` | — | empty. App also deletes bonding |
@@ -690,7 +670,7 @@ Buttons: `0` right, `1` left.
 
 Patterns in the model: `0` repeat, `1` tap, `2` double tap, `3` triple tap, `4` long press, `5` long-press release, `6` very long, `7` very-long release, `8` very-very long, `9` very-very-long release.
 
-Live TW4 GET accepted the onboarding gestures: patterns `1` tap, `2` double tap, `3` triple tap, and `4` hold, on buttons `0` right and `1` left. GET `0x1601 [00 00]` returned error `0x1781` status `0x05`. Patterns `5...9` were not queried.
+Live TW4 GET accepted the onboarding gestures: patterns `1` tap, `2` double tap, `3` triple tap, and `4` hold, on buttons `0` right and `1` left. GET `0x1601 [00 00]` is invalid. Patterns `5...9` were not queried. Capture details are in §13.
 
 Functions: `0` none, `1` play/pause, `2` next, `3` previous, `4` vol+, `5` vol−, `6` transparent hearing, `7` voice assistant, `0x80` accept call, `0x81` reject call, `0xF0–0xFF` custom.
 
@@ -724,7 +704,7 @@ Start index `0`. App may disconnect its own phone (`pairedDevicesDisconnectOwnDe
 
 ### 9.5 Find device (fw ≥ 5.8.17)
 
-Register feature 22 to receive ringing notifications. GET `0x2C03` answered on the live pass with no registration.
+Register feature 22 to receive ringing notifications.
 
 | Function | ID | Payload |
 |---|---|---|
@@ -765,7 +745,7 @@ A first control client can skip personalization.
 
 ### 9.8 Auracast (fw ≥ 5.13.1)
 
-Register feature 21 to receive Auracast notifications. Commands live in `0x2Axx`. GET `0x2A22` and `0x2A25` answered on the live pass with no registration. Not required for basic control. Scan interval on `0x2A23` is UINT16 seconds `1..1200`.
+Register feature 21 to receive Auracast notifications. Commands live in `0x2Axx`. Not required for basic control. Scan interval on `0x2A23` is UINT16 seconds `1..1200`.
 
 ### 9.9 Identity / versions
 
@@ -793,7 +773,7 @@ Register feature 21 to receive Auracast notifications. Commands live in `0x2Axx`
 
 Voice UI (vendor `0x001D`) is present in `tw4.json`: selected assistant get `0x0600` / set `0x0601`; supported `0x0602`. Map: NONE 0, GOOGLE 2, AMAZON 3.
 
-Live GET `0x001D:0x0600` returned error ID `0x0780` with payload `00`. `Tw4Product` settings omit Alexa. TW4 MMI action `7` is the phone voice assistant, which is a separate feature. Skip Voice UI on current TW4 firmware.
+`Tw4Product` settings omit Alexa. TW4 MMI action `7` is the phone voice assistant, which is a separate feature. Skip Voice UI on current TW4 firmware. Live GET result is in §13.
 
 ---
 
@@ -814,30 +794,7 @@ OTA parameters in the model (not needed for control): min device battery 20%, ma
 
 ## 11. Suggested macOS client shape
 
-```
-pair A2DP
-open RFCOMM A2129FF3-081B-4C45-8AFE-469D9C4842EC
-send framed 0x1206, 0x1201
-register features 0,2,3,4,10,11,12,13  (+8 if fw>=5)
-poll or subscribe:
-  battery 0x0603 / 0x0602
-  ANC 0x1A05 + 0x1A01
-  TH  0x1805 + 0x1803
-  audio mode 0x0804
-  EQ gen1 0x1003 or gen2 0x1000 + 0x1002 per band
-apply:
-  ANC / TH / EQ / toggles from the tables above
-keep one in-flight command
-treat ntf IDs as state updates
-```
-
-IOBluetooth notes:
-
-- The earbuds must already be paired.
-- Open RFCOMM by SDP UUID, not by guessing a channel.
-- On this Mac, use the cached SDP record for that UUID first. A live `performSDPQuery` can start successfully and still never call `sdpQueryComplete`.
-- Read is a byte stream: run the `FF` deframer, do not assume one `read()` equals one frame.
-- If RFCOMM fails, fall back to CoreBluetooth service `FCFE`, notify `…3C`, write `…3B`.
+Use §2.1 for pairing and RFCOMM, §3 for framing, and §4 for bring-up. Apply battery, ANC, Transparent Hearing, EQ, and toggles from the tables in §6–§9.
 
 A minimal useful feature set: battery, ANC on/off/anti-wind, Transparent Hearing on/off/level, Gen2 EQ if firmware ≥ 5.0.0.
 
@@ -849,9 +806,9 @@ Capture Smart Control while it connects and while you toggle each control. For e
 
 ### Transport
 
-- [x] Classic SDP UUID and RFCOMM channel — UUID present in cache; channel 12 on this device at capture time
-- [x] First bytes on the RFCOMM socket — framed `FF 03 00 …`
-- [x] Whether checksum byte is present — checksum off
+- [x] Classic SDP UUID and RFCOMM channel
+- [x] First bytes on the RFCOMM socket
+- [x] Whether checksum byte is present
 - [ ] BLE advertisement: `FCFE` and/or `FDCE`
 - [ ] GATT write type on `6333133B`
 - [ ] Notify UUID (`6333133C` expected)
@@ -862,7 +819,7 @@ Capture Smart Control while it connects and while you toggle each control. For e
 - [ ] Exact order of first commands after connect
 - [ ] Register-notification vendor (`0x0495` vs `0x001D`) and feature ID list
 - [ ] Whether feature 8 is registered on current firmware
-- [x] Any auth / bonding bytes before GAIA commands — none; GET commands ran immediately after RFCOMM open
+- [x] Any auth / bonding bytes before GAIA commands
 
 ### Identity / firmware
 
@@ -886,11 +843,10 @@ Capture Smart Control while it connects and while you toggle each control. For e
 - [ ] TH on/off uses `0x1804`/`0x1805`
 - [ ] TH slider uses `0x1802`/`0x1803`; min/max/default
 - [ ] Whether `0x1800` changes when “pause music” is toggled
-- [ ] Confirm `0x1A02` / `0x1A03` never appear
 
 ### EQ
 
-- [x] Firmware `< 5.0.0` or `≥ 5.0.0` — live firmware passed the `>= 5.13.1` gate, so Gen2
+- [x] Firmware `< 5.0.0` or `≥ 5.0.0`
 - [ ] If Gen2: `0x1100` bands/min/max; `0x1001` centibel; `0x1002` is GET
 - [ ] If Gen1: `0x1002` INT16 blob matching the table in §8.2
 - [ ] Audio mode UINT16 values actually used

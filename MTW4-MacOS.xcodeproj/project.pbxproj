@@ -16,6 +16,7 @@
 		C1000000000000000000000D /* DeviceStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1000000000000000000000E /* DeviceStatus.swift */; };
 		C1000000000000000000000F /* RFCOMMSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000010 /* RFCOMMSession.swift */; };
 		C10000000000000000000011 /* PairedDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000012 /* PairedDevices.swift */; };
+		C10000000000000000000061 /* BluetoothLinkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000060 /* BluetoothLinkMonitor.swift */; };
 		C10000000000000000000013 /* IOBluetooth.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C10000000000000000000014 /* IOBluetooth.framework */; };
 		C10000000000000000000015 /* MTW4App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000016 /* MTW4App.swift */; };
 		C10000000000000000000017 /* StatusSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000018 /* StatusSession.swift */; };
@@ -69,6 +70,7 @@
 		C1000000000000000000000E /* DeviceStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStatus.swift; sourceTree = "<group>"; };
 		C10000000000000000000010 /* RFCOMMSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RFCOMMSession.swift; sourceTree = "<group>"; };
 		C10000000000000000000012 /* PairedDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairedDevices.swift; sourceTree = "<group>"; };
+		C10000000000000000000060 /* BluetoothLinkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothLinkMonitor.swift; sourceTree = "<group>"; };
 		C10000000000000000000014 /* IOBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOBluetooth.framework; path = System/Library/Frameworks/IOBluetooth.framework; sourceTree = SDKROOT; };
 		C10000000000000000000016 /* MTW4App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MTW4App.swift; sourceTree = "<group>"; };
 		C10000000000000000000018 /* StatusSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusSession.swift; sourceTree = "<group>"; };
@@ -180,6 +182,7 @@
 			children = (
 				C10000000000000000000010 /* RFCOMMSession.swift */,
 				C10000000000000000000012 /* PairedDevices.swift */,
+				C10000000000000000000060 /* BluetoothLinkMonitor.swift */,
 			);
 			path = Transport;
 			sourceTree = "<group>";
@@ -385,6 +388,7 @@
 				C1000000000000000000000D /* DeviceStatus.swift in Sources */,
 				C1000000000000000000000F /* RFCOMMSession.swift in Sources */,
 				C10000000000000000000011 /* PairedDevices.swift in Sources */,
+				C10000000000000000000061 /* BluetoothLinkMonitor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

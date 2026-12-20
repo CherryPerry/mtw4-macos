@@ -7,6 +7,7 @@ struct StatusView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             header
+            connectionCard
             statusBanner
             if let deviceStatus = session.deviceStatus {
                 batteryCard(deviceStatus.battery)
@@ -23,34 +24,20 @@ struct StatusView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Picker("Device", selection: $session.selectedAddress) {
-                Text("Select device").tag(String?.none)
-                ForEach(session.devices) { device in
-                    Text(deviceLabel(device)).tag(Optional(device.address))
-                }
-            }
-
-            Button("Reload") {
-                session.refreshDevices()
-            }
-            .disabled(session.isBusy)
-
             Spacer()
-
-            Button("Connect") {
-                Task { await session.connect() }
-            }
-            .disabled(session.isBusy || session.selectedAddress == nil || session.isConnected)
 
             Button("Refresh") {
                 Task { await session.refresh() }
             }
             .disabled(session.isBusy || !session.isConnected)
+        }
+    }
 
-            Button("Disconnect") {
-                session.disconnect()
-            }
-            .disabled(!session.isConnected && !session.isBusy)
+    private var connectionCard: some View {
+        statusCard(title: "Headphones") {
+            labeledValue("Device", session.headphoneName ?? "Not found")
+            labeledValue("Link", session.headphonesConnected ? "Connected" : (session.headphonesFound ? "Not connected" : "Not found"))
+            labeledValue("Session", session.isConnected ? "Open" : (session.isBusy ? "Opening" : "Closed"))
         }
     }
 
@@ -68,9 +55,22 @@ struct StatusView: View {
     }
 
     private var emptyState: some View {
-        Text("Connect to read battery, ANC, and Transparent Hearing.")
+        Text(emptyStateText)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, minHeight: 180, alignment: .center)
+    }
+
+    private var emptyStateText: String {
+        if !session.headphonesFound {
+            return "MOMENTUM TW 4 was not found."
+        }
+        if session.isBusy {
+            return "Reading battery, ANC, and Transparent Hearing."
+        }
+        if !session.headphonesConnected {
+            return "MOMENTUM TW 4 is not connected."
+        }
+        return "Waiting for headphone status."
     }
 
     private func batteryCard(_ battery: BatteryLevels) -> some View {
@@ -143,10 +143,5 @@ struct StatusView: View {
         case 2 where allowsAuto: return "Auto"
         default: return "\(value)"
         }
-    }
-
-    private func deviceLabel(_ device: PairedBluetoothDevice) -> String {
-        let connection = device.isConnected ? "connected" : "paired"
-        return "\(device.name) (\(connection))"
     }
 }

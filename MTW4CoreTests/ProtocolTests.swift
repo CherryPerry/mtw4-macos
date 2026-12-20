@@ -132,6 +132,38 @@ final class ProtocolTests: XCTestCase {
         )
     }
 
+    func testPreferredTW4FavorsConnectedDevice() {
+        let paired = PairedBluetoothDevice(
+            id: "paired",
+            name: "MOMENTUM TW 4",
+            address: "00:11:22:33:44:55",
+            isConnected: false,
+            looksLikeTW4: true
+        )
+        let connected = PairedBluetoothDevice(
+            id: "connected",
+            name: "MOMENTUM TW 4",
+            address: "AA:BB:CC:DD:EE:FF",
+            isConnected: true,
+            looksLikeTW4: true
+        )
+        let other = PairedBluetoothDevice(
+            id: "other",
+            name: "Keyboard",
+            address: "12:34:56:78:9A:BC",
+            isConnected: true,
+            looksLikeTW4: false
+        )
+
+        XCTAssertEqual(PairedDevices.connectedTW4(in: [other, paired, connected])?.address, connected.address)
+        XCTAssertNil(PairedDevices.connectedTW4(in: [other, paired]))
+        XCTAssertEqual(PairedDevices.preferredTW4(in: [other, paired, connected])?.address, connected.address)
+        XCTAssertEqual(PairedDevices.preferredTW4(in: [other, paired])?.address, paired.address)
+        XCTAssertNil(PairedDevices.preferredTW4(in: [other]))
+        XCTAssertTrue(PairedDevices.looksLikeTW4(name: "MOMENTUM TW 4"))
+        XCTAssertFalse(PairedDevices.looksLikeTW4(name: "Keyboard"))
+    }
+
     func testWritesStayDisabled() {
         XCTAssertThrowsError(try CommandCatalog.write("ANC status", command: 0x1A04, payload: Data([0x01])))
         XCTAssertThrowsError(

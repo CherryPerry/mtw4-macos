@@ -1,6 +1,6 @@
 # MTW4Core
 
-Shared macOS library for MOMENTUM TW 4. Owns GAIA v3 framing, the GET catalog, payload decoders, structured status models, paired-device listing, and RFCOMM.
+Shared macOS library for MOMENTUM TW 4. Owns GAIA v3 framing, the GET catalog, payload decoders, structured status models, paired-device listing, Bluetooth connect/disconnect monitoring, and RFCOMM.
 
 Apps import `MTW4Core`. Keep protocol and transport code in this module.
 
@@ -15,7 +15,7 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 ## Layout
 
 - `Protocol/` — PDU, framing, catalog, decoders, errors
-- `Transport/` — `RFCOMMSession`, `PairedDevices`
+- `Transport/` — `RFCOMMSession`, `PairedDevices`, `BluetoothLinkMonitor`
 - `Models/` — `BatteryLevels`, `ANCModeTable`, `DeviceStatus`
 
 ## Behavior
@@ -28,6 +28,9 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 - Identity gate: model ID contains `MTW4`, firmware `>= 5.13.1`.
 - TW4 Transparent Hearing uses `0x1800`–`0x1805`. Keep Momentum 4 `0x1A02` / `0x1A03` on the blocked list.
 - Public types used by the apps stay `public`.
+- `PairedDevices.connectedTW4` returns a TW 4 from the connected-device list.
+- `PairedDevices.preferredTW4` selects a connected TW 4 first, then any paired TW 4.
+- `BluetoothLinkMonitor` publishes the paired-device list on start and whenever IOBluetooth reports a connect or disconnect.
 
 ## Status reads used by MTW4
 

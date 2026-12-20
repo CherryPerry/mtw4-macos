@@ -13,10 +13,12 @@ Import protocol, transport, and models from `MTW4Core`. Keep this target limited
 
 ## Read path
 
-1. List paired devices and prefer a connected TW 4.
-2. Open RFCOMM through `RFCOMMSession`.
-3. Run `CommandCatalog.identityReads` and apply the firmware gate.
-4. Read `CommandCatalog.statusReads` and publish `DeviceStatus`.
+1. Watch Bluetooth devices through `BluetoothLinkMonitor` and discover MOMENTUM TW 4 automatically. Do not show a device picker.
+2. Open RFCOMM through `RFCOMMSession` automatically, including the same baseband open that Debug uses when the Classic link is down.
+3. If the earbuds disconnect, show that in the UI and wait for a system connect callback.
+4. Run `CommandCatalog.identityReads` and apply the firmware gate.
+5. Read `CommandCatalog.statusReads` and publish `DeviceStatus`.
+6. On a system disconnect callback, close the session and show the earbuds as not connected.
 
 Displayed fields:
 
@@ -27,7 +29,10 @@ Displayed fields:
 ## Behavior
 
 - Stay read-only. Send only catalogued GET requests.
-- Fail closed on protocol or transport errors: disconnect, clear status, show the error.
+- Auto-connect when a TW 4 is found at launch, and again when a system connect callback reports the earbuds connected.
+- Do not show Connect or Disconnect buttons. The session follows the headphone link.
+- Keep Refresh for a manual status re-read while the session is open.
+- Fail closed on protocol or transport errors: disconnect, clear status, show the error, then retry while the TW 4 is still present.
 - Unsolicited PDUs stop the session.
 - Keep the debug property table and packet logs in `MTW4Debug`.
 

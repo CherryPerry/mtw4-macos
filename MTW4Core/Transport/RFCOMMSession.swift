@@ -76,6 +76,7 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
     private var sdpQueryStartedAt: Date?
     public var onLog: ((AppLogEntry) -> Void)?
     public var onUnsolicited: ((GaiaPDU) -> Void)?
+    public var onClosed: (() -> Void)?
 
     private struct PendingRequest {
         var request: ReadRequest
@@ -304,8 +305,9 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
 
     private func disconnectLocked() {
         failPendingLocked(ProtocolError.transport("Disconnected."))
-        channel?.close()
+        let closing = channel
         channel = nil
+        closing?.close()
         device = nil
         deframer.reset()
     }
@@ -386,11 +388,13 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
 
     public func rfcommChannelClosed(_ rfcommChannel: IOBluetoothRFCOMMChannel!) {
         thread.perform {
+            guard self.channel != nil else { return }
             self.emit(.error, "RFCOMM channel closed.")
             self.channel = nil
             let error = ProtocolError.transport("RFCOMM channel closed.")
             self.closedError = error
             self.failPendingLocked(error)
+            self.onClosed?()
         }
     }
 

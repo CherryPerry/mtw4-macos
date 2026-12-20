@@ -31,8 +31,7 @@ public enum PairedDevices {
                 name: name,
                 address: address,
                 isConnected: device.isConnected(),
-                looksLikeTW4: name.localizedCaseInsensitiveContains("MOMENTUM TW 4")
-                    || name.localizedCaseInsensitiveContains("MTW4")
+                looksLikeTW4: looksLikeTW4(name: name)
             )
         }
         .sorted { lhs, rhs in
@@ -40,6 +39,19 @@ public enum PairedDevices {
             if lhs.isConnected != rhs.isConnected { return lhs.isConnected && !rhs.isConnected }
             return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
+    }
+
+    public static func looksLikeTW4(name: String) -> Bool {
+        name.localizedCaseInsensitiveContains("MOMENTUM TW 4")
+            || name.localizedCaseInsensitiveContains("MTW4")
+    }
+
+    public static func connectedTW4(in devices: [PairedBluetoothDevice]) -> PairedBluetoothDevice? {
+        devices.first(where: { $0.looksLikeTW4 && $0.isConnected })
+    }
+
+    public static func preferredTW4(in devices: [PairedBluetoothDevice]) -> PairedBluetoothDevice? {
+        connectedTW4(in: devices) ?? devices.first(where: \.looksLikeTW4)
     }
 
     public static func device(address: String) -> IOBluetoothDevice? {

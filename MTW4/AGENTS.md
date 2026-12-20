@@ -8,6 +8,8 @@ Main macOS app. Shows battery levels, ANC status/mode, and Transparent Hearing s
 - `Session/StatusSession.swift` — connect, identity gate, status reads
 - `UI/StatusView.swift` — status UI
 - `Info.plist`, `MTW4.entitlements`
+- Shared `../AppIcon.icon` — Tahoe / current macOS Icon Composer source
+- Shared `../scripts/copy-legacy-app-icon.sh` — builds macOS 15 `AppIcon.icns` with Icon Composer `ictool`
 
 Import protocol, transport, and models from `MTW4Core`. Keep this target limited to session flow and presentation.
 

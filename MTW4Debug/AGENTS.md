@@ -8,6 +8,8 @@ Protocol debug app. This is the original GET inspector: full catalog, decoded pr
 - `Session/DeviceSession.swift` — identity gate, catalog walk, logging
 - `UI/ContentView.swift` — device picker, table, logs
 - `Info.plist`, `MTW4Debug.entitlements`
+- Shared `../AppIcon.icon` — Tahoe / current macOS Icon Composer source
+- Shared `../scripts/copy-legacy-app-icon.sh` — builds macOS 15 `AppIcon.icns` with Icon Composer `ictool`
 
 Import protocol, transport, and decoders from `MTW4Core`. Keep catalog and framing changes in that module.
 

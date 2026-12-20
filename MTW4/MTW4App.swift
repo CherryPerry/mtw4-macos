@@ -6,6 +6,6 @@ struct MTW4App: App {
         WindowGroup("MTW4") {
             StatusView()
         }
-        .defaultSize(width: 520, height: 560)
+        .defaultSize(width: 520, height: 740)
     }
 }

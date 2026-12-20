@@ -5,20 +5,22 @@ struct StatusView: View {
     @StateObject private var session = StatusSession()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            header
-            connectionCard
-            statusBanner
-            if let deviceStatus = session.deviceStatus {
-                batteryCard(deviceStatus.battery)
-                ancCard(deviceStatus)
-                hearingCard(deviceStatus.transparentHearingEnabled)
-            } else {
-                emptyState
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                connectionCard
+                statusBanner
+                if let deviceStatus = session.deviceStatus {
+                    batteryCard(deviceStatus.battery)
+                    ancCard(deviceStatus)
+                    hearingCard(deviceStatus.transparentHearingEnabled)
+                } else {
+                    emptyState
+                }
             }
-            Spacer(minLength: 0)
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(20)
         .frame(minWidth: 480, minHeight: 500)
     }
 

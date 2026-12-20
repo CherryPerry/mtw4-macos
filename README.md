@@ -28,3 +28,7 @@ GitHub Actions runs the same build and test commands on `macos-26`.
 ## Protocol
 
 Use `docs/MOMENTUM_TW4_PROTOCOL.md` as the command source of truth. TW4 Transparent Hearing is `0x1800`–`0x1805`. Momentum 4 `ANC_Transparency` IDs `0x1A02` / `0x1A03` are absent from TW4.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

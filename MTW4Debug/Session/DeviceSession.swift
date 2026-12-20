@@ -25,11 +25,13 @@ final class DeviceSession: ObservableObject {
     private let transport = RFCOMMSession()
 
     init() {
-        transport.onLog = { [weak self] entry in
-            Task { @MainActor in
-                self?.log.append(entry)
+        AppLog.plant(
+            CallbackLogTree { [weak self] entry in
+                Task { @MainActor in
+                    self?.log.append(entry)
+                }
             }
-        }
+        )
         appendLog(.info, "App ready. Select a paired MOMENTUM TW 4 and connect.")
         transport.onUnsolicited = { [weak self] pdu in
             Task { @MainActor in
@@ -174,6 +176,15 @@ final class DeviceSession: ObservableObject {
     }
 
     private func appendLog(_ kind: AppLogEntry.Kind, _ message: String) {
-        log.append(AppLogEntry(time: Date(), kind: kind, message: message))
+        switch kind {
+        case .info:
+            AppLog.info(message)
+        case .tx:
+            AppLog.tx(message)
+        case .rx:
+            AppLog.rx(message)
+        case .error:
+            AppLog.error(message)
+        }
     }
 }

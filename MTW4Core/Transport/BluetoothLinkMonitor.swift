@@ -46,12 +46,14 @@ public final class BluetoothLinkMonitor: NSObject {
     }
 
     @objc private func deviceConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        AppLog.sessionNotice("Bluetooth connected name=\(device.name ?? "unknown") address=\(device.addressString ?? "")")
         DispatchQueue.main.async { [weak self] in
             self?.publish()
         }
     }
 
     @objc private func deviceDisconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        AppLog.sessionNotice("Bluetooth disconnected name=\(device.name ?? "unknown") address=\(device.addressString ?? "")")
         DispatchQueue.main.async { [weak self] in
             self?.publish()
         }

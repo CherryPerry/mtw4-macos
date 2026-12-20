@@ -15,7 +15,7 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 ## Layout
 
 - `Protocol/` — PDU, framing, catalog, decoders, errors
-- `Transport/` — `RFCOMMSession`, `PairedDevices`, `BluetoothLinkMonitor`
+- `Transport/` — `RFCOMMSession`, `PairedDevices`, `BluetoothLinkMonitor`, `AppLog`
 - `Models/` — `BatteryLevels`, `ANCModeTable`, `DeviceStatus`
 
 ## Behavior
@@ -31,6 +31,7 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 - `PairedDevices.connectedTW4` returns a TW 4 from the connected-device list.
 - `PairedDevices.preferredTW4` selects a connected TW 4 first, then any paired TW 4.
 - `BluetoothLinkMonitor` publishes the paired-device list on start and whenever IOBluetooth reports a connect or disconnect.
+- Log through `AppLog`. Planted `LogTree`s receive every entry. `SystemLogTree` writes unified logging; Debug plants a UI tree for the on-screen log.
 
 ## Status reads used by MTW4
 

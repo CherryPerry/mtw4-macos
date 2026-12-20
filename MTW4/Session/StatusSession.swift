@@ -48,6 +48,7 @@ final class StatusSession: ObservableObject {
             }
         }
         monitor.start()
+        AppLog.sessionNotice("MTW4 session started.")
     }
 
     func refresh() async {
@@ -88,6 +89,7 @@ final class StatusSession: ObservableObject {
             deviceStatus = nil
             errorText = nil
             status = "MOMENTUM TW 4 was not found."
+            AppLog.sessionNotice("No MOMENTUM TW 4 in the Bluetooth device list.")
             return
         }
 
@@ -99,6 +101,7 @@ final class StatusSession: ObservableObject {
             deviceStatus = nil
             errorText = nil
             status = "\(discovered.name) disconnected."
+            AppLog.sessionNotice("\(discovered.name) disconnected.")
             return
         }
 
@@ -119,6 +122,7 @@ final class StatusSession: ObservableObject {
         cancelRetry()
         connectQueued = true
         status = "\(name) found. Opening session…"
+        AppLog.sessionNotice("Opening session for \(name) address=\(address ?? "").")
         Task { await connect() }
     }
 
@@ -195,6 +199,7 @@ final class StatusSession: ObservableObject {
                 transparentHearingEnabled: hearingEnabled
             )
             status = "Connected."
+            AppLog.sessionNotice("Status read complete.")
         } catch {
             guard currentSession == sessionID else { return }
             await failClosed(error)
@@ -206,6 +211,7 @@ final class StatusSession: ObservableObject {
         deviceStatus = nil
         errorText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         status = "Connection stopped."
+        AppLog.sessionError(errorText ?? "Connection stopped.")
         scheduleRetry()
     }
 
@@ -215,6 +221,7 @@ final class StatusSession: ObservableObject {
         retryTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, !isConnected, !isBusy, headphonesFound else { return }
+            AppLog.sessionNotice("Retrying session after failure.")
             queueAutoConnect(named: headphoneName ?? "MOMENTUM TW 4")
         }
     }

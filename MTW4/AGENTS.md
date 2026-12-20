@@ -33,6 +33,7 @@ Displayed fields:
 - Do not show Connect or Disconnect buttons. The session follows the headphone link.
 - Keep Refresh for a manual status re-read while the session is open.
 - Fail closed on protocol or transport errors: disconnect, clear status, show the error, then retry while the TW 4 is still present.
+- Session and transport diagnostics go through `AppLog` to the system log tree. Do not add a packet log pane to this app.
 - Unsolicited PDUs stop the session.
 - Keep the debug property table and packet logs in `MTW4Debug`.
 

@@ -74,7 +74,6 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
     private var sdpTimeout: Timer?
     private var sdpPoll: Timer?
     private var sdpQueryStartedAt: Date?
-    public var onLog: ((AppLogEntry) -> Void)?
     public var onUnsolicited: ((GaiaPDU) -> Void)?
     public var onClosed: (() -> Void)?
 
@@ -123,7 +122,7 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
                     let pdu = GaiaPDU(vendor: request.vendor, command: request.command, payload: request.payload)
                     let frame = try GaiaFraming.encode(pdu)
                     self.pending = PendingRequest(request: request, continuation: continuation)
-                    self.emit(.tx, Hex.string(frame))
+                    AppLog.tx(Hex.string(frame))
                     try self.writeLocked(frame)
                     self.scheduleTimeout(for: request)
                 } catch {
@@ -136,7 +135,7 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
     public func disconnect() {
         let done = DispatchSemaphore(value: 0)
         thread.perform {
-            self.emit(.info, "Disconnect requested.")
+            AppLog.info("Disconnect requested.")
             self.failConnectLocked(ProtocolError.transport("Disconnected."))
             self.disconnectLocked()
             self.closedError = nil
@@ -147,19 +146,19 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
 
     private func beginOpenLocked(address: String) {
         disconnectLocked()
-        emit(.info, "Opening device \(address).")
+        AppLog.info("Opening device \(address).")
 
         guard let device = IOBluetoothDevice(addressString: address) else {
             failConnectLocked(ProtocolError.transport("No Bluetooth device for address \(address)."))
             return
         }
         self.device = device
-        emit(.info, "Device name=\(device.name ?? "unknown") connected=\(device.isConnected()) paired=\(device.isPaired()).")
+        AppLog.info("Device name=\(device.name ?? "unknown") connected=\(device.isConnected()) paired=\(device.isPaired()).")
 
         if !device.isConnected() {
-            emit(.info, "Classic connection is down; opening baseband connection.")
+            AppLog.info("Classic connection is down; opening baseband connection.")
             let status = device.openConnection()
-            emit(.info, "openConnection status=\(status).")
+            AppLog.info("openConnection status=\(status).")
             if status != kIOReturnSuccess {
                 failConnectLocked(ProtocolError.transport("Could not open a Classic Bluetooth connection (\(status)). Pair the earbuds first."))
                 return
@@ -171,10 +170,10 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
             return
         }
 
-        emit(.info, "Cached SDP has no GAIA3 UUID \(Self.serviceUUID). Starting full SDP query.")
+        AppLog.info("Cached SDP has no GAIA3 UUID \(Self.serviceUUID). Starting full SDP query.")
         sdpQueryStartedAt = device.getLastServicesUpdate()
         let queryStatus = device.performSDPQuery(self)
-        emit(.info, "performSDPQuery status=\(queryStatus).")
+        AppLog.info("performSDPQuery status=\(queryStatus).")
         if queryStatus != kIOReturnSuccess {
             failConnectLocked(ProtocolError.transport("SDP query failed to start (\(queryStatus))."))
             return
@@ -185,7 +184,7 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
         let timeout = Timer(timeInterval: 15, repeats: false) { [weak self] _ in
             self?.thread.perform {
                 guard let self, self.connectContinuation != nil else { return }
-                self.emit(.error, "SDP query timed out after 15s.")
+                AppLog.error("SDP query timed out after 15s.")
                 self.failConnectLocked(ProtocolError.transport("SDP query timed out for GAIA3 UUID \(Self.serviceUUID)."))
             }
         }
@@ -206,12 +205,12 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
         let services = (device.services as? [IOBluetoothSDPServiceRecord]) ?? []
         let uuid = gaiaUUID()
         if device.getServiceRecord(for: uuid) != nil {
-            emit(.info, "SDP cache now contains GAIA3 UUID. lastUpdate=\(String(describing: updated)) services=\(services.count).")
+            AppLog.info("SDP cache now contains GAIA3 UUID. lastUpdate=\(String(describing: updated)) services=\(services.count).")
             finishSDPLocked(status: kIOReturnSuccess)
             return
         }
         if let updated, updated != sdpQueryStartedAt, !services.isEmpty {
-            emit(.info, "SDP cache updated without GAIA3 UUID. lastUpdate=\(updated) services=\(services.count).")
+            AppLog.info("SDP cache updated without GAIA3 UUID. lastUpdate=\(updated) services=\(services.count).")
             finishSDPLocked(status: kIOReturnSuccess)
         }
     }
@@ -221,7 +220,7 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
         sdpTimeout = nil
         sdpPoll?.invalidate()
         sdpPoll = nil
-        emit(.info, "SDP query complete status=\(status).")
+        AppLog.info("SDP query complete status=\(status).")
 
         guard connectContinuation != nil else { return }
         guard let device else {
@@ -249,7 +248,7 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
 
         var channelID: BluetoothRFCOMMChannelID = 0
         let channelStatus = record.getRFCOMMChannelID(&channelID)
-        emit(.info, "GAIA3 service name=\(record.getServiceName() ?? "unknown") RFCOMM status=\(channelStatus) channel=\(channelID).")
+        AppLog.info("GAIA3 service name=\(record.getServiceName() ?? "unknown") RFCOMM status=\(channelStatus) channel=\(channelID).")
         guard channelStatus == kIOReturnSuccess else {
             failConnectLocked(ProtocolError.transport("SDP record has no RFCOMM channel."))
             return false
@@ -257,7 +256,7 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
 
         var opened: IOBluetoothRFCOMMChannel?
         let openStatus = device.openRFCOMMChannelSync(&opened, withChannelID: channelID, delegate: self)
-        emit(.info, "openRFCOMMChannelSync channel=\(channelID) status=\(openStatus).")
+        AppLog.info("openRFCOMMChannelSync channel=\(channelID) status=\(openStatus).")
         guard openStatus == kIOReturnSuccess, let opened else {
             failConnectLocked(ProtocolError.transport("Could not open RFCOMM channel \(channelID) (\(openStatus))."))
             return false
@@ -266,7 +265,7 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
         channel = opened
         deframer.reset()
         closedError = nil
-        emit(.info, "RFCOMM channel \(channelID) is open.")
+        AppLog.info("RFCOMM channel \(channelID) is open.")
         succeedConnectLocked()
         return true
     }
@@ -278,12 +277,12 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
 
     private func dumpServicesLocked(_ device: IOBluetoothDevice, source: String) {
         let services = (device.services as? [IOBluetoothSDPServiceRecord]) ?? []
-        emit(.info, "SDP \(source) lastUpdate=\(String(describing: device.getLastServicesUpdate())) records=\(services.count).")
+        AppLog.info("SDP \(source) lastUpdate=\(String(describing: device.getLastServicesUpdate())) records=\(services.count).")
         for (index, record) in services.enumerated() {
             var channelID: BluetoothRFCOMMChannelID = 0
             let channelStatus = record.getRFCOMMChannelID(&channelID)
             let channelText = channelStatus == kIOReturnSuccess ? "\(channelID)" : "none"
-            emit(.info, "SDP[\(index)] name=\(record.getServiceName() ?? "unknown") rfcomm=\(channelText)")
+            AppLog.info("SDP[\(index)] name=\(record.getServiceName() ?? "unknown") rfcomm=\(channelText)")
         }
     }
 
@@ -336,7 +335,7 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
     private func timeoutLocked(for request: ReadRequest) {
         guard let pending, pending.request == request else { return }
         self.pending = nil
-        emit(.error, "Timeout waiting for \(request.commandLabel).")
+        AppLog.error("Timeout waiting for \(request.commandLabel).")
         pending.continuation.resume(throwing: ProtocolError.timeout(command: request.commandLabel))
     }
 
@@ -347,11 +346,11 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
     }
 
     private func handleIncomingLocked(_ data: Data) {
-        emit(.info, "RFCOMM received \(data.count) byte(s): \(Hex.string(data))")
+        AppLog.info("RFCOMM received \(data.count) byte(s): \(Hex.string(data))")
         do {
             let pdus = try deframer.push(data)
             for pdu in pdus {
-                emit(.rx, Hex.string(pdu.encodeInner()))
+                AppLog.rx(Hex.string(pdu.encodeInner()))
                 if let pending {
                     let expectedResponse = pending.request.command | GaiaPacketType.response.rawValue
                     let expectedError = pending.request.command | GaiaPacketType.error.rawValue
@@ -370,13 +369,9 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
             }
         } catch {
             closedError = error as? ProtocolError ?? ProtocolError.invalidFrame(error.localizedDescription)
-            emit(.error, closedError?.errorDescription ?? error.localizedDescription)
+            AppLog.error(closedError?.errorDescription ?? error.localizedDescription)
             failPendingLocked(closedError!)
         }
-    }
-
-    private func emit(_ kind: AppLogEntry.Kind, _ message: String) {
-        onLog?(AppLogEntry(time: Date(), kind: kind, message: message))
     }
 
     public func rfcommChannelData(_ rfcommChannel: IOBluetoothRFCOMMChannel!, data dataPointer: UnsafeMutableRawPointer!, length dataLength: Int) {
@@ -389,7 +384,7 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
     public func rfcommChannelClosed(_ rfcommChannel: IOBluetoothRFCOMMChannel!) {
         thread.perform {
             guard self.channel != nil else { return }
-            self.emit(.error, "RFCOMM channel closed.")
+            AppLog.error("RFCOMM channel closed.")
             self.channel = nil
             let error = ProtocolError.transport("RFCOMM channel closed.")
             self.closedError = error

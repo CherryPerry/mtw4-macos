@@ -22,6 +22,7 @@ Import protocol, transport, and decoders from `MTW4Core`. Keep catalog and frami
 ## Behavior
 
 - Stay read-only. The table may mark a property writable for later work; sends still go through the GET allowlist.
+- Plant a UI `LogTree` so `AppLog` lines appear in the Logs pane. The system tree still records the same lines.
 - Fail closed on unexpected replies: disconnect and stop the pass.
 - Unsolicited PDUs stop the session.
 - Keep the main `MTW4` app limited to battery, ANC, and Transparent Hearing status.

@@ -164,6 +164,23 @@ final class ProtocolTests: XCTestCase {
         XCTAssertFalse(PairedDevices.looksLikeTW4(name: "Keyboard"))
     }
 
+    func testPlantedLogTreeReceivesEntries() {
+        final class RecordingTree: LogTree {
+            var entries: [AppLogEntry] = []
+            func log(_ entry: AppLogEntry) {
+                entries.append(entry)
+            }
+        }
+
+        let tree = RecordingTree()
+        AppLog.plant(tree)
+        AppLog.info("hello")
+        AppLog.error("boom")
+
+        XCTAssertEqual(tree.entries.map(\.kind), [.info, .error])
+        XCTAssertEqual(tree.entries.map(\.message), ["hello", "boom"])
+    }
+
     func testWritesStayDisabled() {
         XCTAssertThrowsError(try CommandCatalog.write("ANC status", command: 0x1A04, payload: Data([0x01])))
         XCTAssertThrowsError(

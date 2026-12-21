@@ -85,4 +85,48 @@ public struct DeviceStatus: Equatable {
     public var antiWindEnabled: Bool {
         ancModes.antiWind > 0
     }
+
+    public func applyingNotification(_ pdu: GaiaPDU) throws -> DeviceStatus? {
+        guard pdu.packetType == .notification, pdu.vendor == GaiaVendor.sennheiser else {
+            return nil
+        }
+        var next = self
+        switch pdu.command {
+        case 0x0683:
+            next.battery = try Decoders.decodeBatteryLevels(pdu.payload, request: CommandCatalog.batteryRead)
+        case 0x1A85:
+            next.ancEnabled = try Decoders.decodeANCEnabled(pdu.payload, request: CommandCatalog.ancStatusRead)
+        case 0x1A81:
+            next.ancModes = try Decoders.decodeANCModes(pdu.payload, request: CommandCatalog.ancModesRead)
+        case 0x1885:
+            next.transparentHearingEnabled = try Decoders.decodeTransparentHearingEnabled(
+                pdu.payload,
+                request: CommandCatalog.transparentHearingStatusRead
+            )
+        default:
+            return nil
+        }
+        return next
+    }
+
+    public func applying(noiseControl mode: NoiseControlMode) -> DeviceStatus {
+        var next = self
+        switch mode {
+        case .off:
+            next.ancEnabled = false
+            next.transparentHearingEnabled = false
+        case .anc:
+            next.ancEnabled = true
+            next.transparentHearingEnabled = false
+        case .transparency:
+            next.transparentHearingEnabled = true
+        }
+        return next
+    }
+
+    public func applying(antiWind enabled: Bool) -> DeviceStatus {
+        var next = self
+        next.ancModes.antiWind = enabled ? 1 : 0
+        return next
+    }
 }

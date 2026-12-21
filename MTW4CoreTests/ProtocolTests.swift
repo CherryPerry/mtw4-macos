@@ -95,6 +95,41 @@ final class ProtocolTests: XCTestCase {
         XCTAssertTrue(off.antiWindEnabled)
     }
 
+    func testDeviceStatusAppliesNotificationsAndOptimisticModes() throws {
+        let start = DeviceStatus(
+            battery: BatteryLevels(left: 80, right: 80, caseLevel: 90, reportedCount: 3),
+            ancEnabled: false,
+            ancModes: ANCModeTable(antiWind: 0, comfort: 0, adaptive: 0),
+            transparentHearingEnabled: false
+        )
+
+        let battery = try start.applyingNotification(
+            GaiaPDU(vendor: GaiaVendor.sennheiser, command: 0x0683, payload: Data([70, 71, 72]))
+        )
+        XCTAssertEqual(battery?.battery.left, 70)
+
+        let anc = try XCTUnwrap(
+            start.applying(noiseControl: .anc).applyingNotification(
+                GaiaPDU(vendor: GaiaVendor.sennheiser, command: 0x1A81, payload: Data([0x01, 0x01, 0x02, 0x00, 0x03, 0x00]))
+            )
+        )
+        XCTAssertEqual(anc.noiseControlMode, .anc)
+        XCTAssertEqual(anc.antiWindEnabled, true)
+
+        let transparency = start.applying(noiseControl: .transparency)
+        XCTAssertEqual(transparency.noiseControlMode, .transparency)
+
+        let ignoredMix = try transparency.applyingNotification(
+            GaiaPDU(vendor: GaiaVendor.sennheiser, command: 0x1A83, payload: Data([0x64]))
+        )
+        XCTAssertNil(ignoredMix)
+
+        let hearing = try start.applyingNotification(
+            GaiaPDU(vendor: GaiaVendor.sennheiser, command: 0x1885, payload: Data([0x01]))
+        )
+        XCTAssertEqual(hearing?.noiseControlMode, .transparency)
+    }
+
     func testModelIDRequiresMTW4() throws {
         let request = CommandCatalog.read("Model ID", command: 0x1206)
         let decoded = try Decoders.decode(request: request, payload: Data("MTW4 Graphite".utf8) + Data([0x00]))

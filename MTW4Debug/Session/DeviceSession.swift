@@ -12,6 +12,8 @@ struct PropertyRow: Identifiable, Equatable {
     var vendor: UInt16
     var getCommand: UInt16
     var payload: Data
+    var writeChoices: [WriteChoice]
+    var selectedWriteID: String
 }
 
 @MainActor
@@ -146,7 +148,7 @@ final class DeviceSession: ObservableObject {
                 }
             }
 
-            status = "Read \(rows.count) properties. Listening for notifications."
+            status = "Read \(rows.count) properties. Listening for notifications. Discrete writes are enabled."
         } catch {
             await failClosed(error)
         }
@@ -159,7 +161,45 @@ final class DeviceSession: ObservableObject {
         return decoded
     }
 
+    func write(rowID: String, choiceID: String) async {
+        guard isConnected else { return }
+        guard beginCommand() else { return }
+        defer { endCommand() }
+
+        guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
+        let row = rows[index]
+        guard let choice = row.writeChoices.first(where: { $0.id == choiceID }) else { return }
+        if row.selectedWriteID == choiceID { return }
+
+        let previousSelection = row.selectedWriteID
+        rows[index].selectedWriteID = choiceID
+        errorText = nil
+        status = "Writing \(row.name)…"
+
+        do {
+            let request = readRequest(for: row)
+            let write = try CommandCatalog.writeRequest(for: request, choice: choice)
+            _ = try await transport.write(write)
+            appendLog(.info, "Wrote \(row.name) \(choice.label) \(write.commandLabel).")
+            status = "Wrote \(row.name): \(choice.label). Waiting for a notification or Refresh."
+        } catch let error as ProtocolError {
+            rows[index].selectedWriteID = previousSelection
+            if case .errorPDU = error {
+                let message = error.errorDescription ?? error.localizedDescription
+                errorText = message
+                status = "Write failed."
+                appendLog(.error, message)
+                return
+            }
+            await failClosed(error)
+        } catch {
+            rows[index].selectedWriteID = previousSelection
+            await failClosed(error)
+        }
+    }
+
     private func append(request: ReadRequest, decoded: DecodedValue, payload: Data) {
+        let choices = CommandCatalog.discreteWriteChoices(for: request)
         rows.append(
             PropertyRow(
                 id: rowID(vendor: request.vendor, command: request.command, payload: request.payload),
@@ -170,9 +210,29 @@ final class DeviceSession: ObservableObject {
                 rawHex: Hex.string(payload),
                 vendor: request.vendor,
                 getCommand: request.command,
-                payload: request.payload
+                payload: request.payload,
+                writeChoices: choices,
+                selectedWriteID: CommandCatalog.selectedWriteID(for: request, decodedText: decoded.text) ?? ""
             )
         )
+    }
+
+    private func readRequest(for row: PropertyRow) -> ReadRequest {
+        CommandCatalog.read(
+            row.name,
+            vendor: row.vendor,
+            command: row.getCommand,
+            payload: row.payload,
+            writable: row.writable,
+            writeCommand: writeCommand(for: row)
+        )
+    }
+
+    private func writeCommand(for row: PropertyRow) -> UInt16? {
+        CommandCatalog.knownRead(vendor: row.vendor, command: row.getCommand)?.writeCommand
+            ?? CommandCatalog.staticReadsAfterGate().first {
+                $0.vendor == row.vendor && $0.command == row.getCommand && $0.payload == row.payload
+            }?.writeCommand
     }
 
     private func handleUnsolicited(_ pdu: GaiaPDU) async {
@@ -220,6 +280,8 @@ final class DeviceSession: ObservableObject {
         }
         rows[index].value = update.decoded.text
         rows[index].rawHex = update.rawHex
+        let request = readRequest(for: rows[index])
+        rows[index].selectedWriteID = CommandCatalog.selectedWriteID(for: request, decodedText: update.decoded.text) ?? rows[index].selectedWriteID
         appendLog(.info, "Updated \(rows[index].name): \(update.decoded.text)")
     }
 

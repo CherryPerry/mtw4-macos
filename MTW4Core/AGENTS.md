@@ -21,7 +21,7 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 ## Behavior
 
 - Framing, command IDs, payload layouts, RFCOMM UUID, and ANC product-mode mapping follow the protocol doc.
-- `CommandCatalog.assertReadable` is the GET gate. `CommandCatalog.assertSendable` also allows Sennheiser `0x0007` register requests. Writes stay disabled through `CommandCatalog.write`.
+- `CommandCatalog.assertReadable` is the GET gate. `CommandCatalog.assertSendable` also allows Sennheiser `0x0007` register requests. `CommandCatalog.assertWritable` allows the Debug discrete SET list. `CommandCatalog.write` still refuses writes for the main app.
 - `CommandCatalog.registerNotifications` takes a caller-supplied feature list and builds one `0x0007` request per feature. Debug uses `NotificationFeature.debugCatalog`. A later client can pass a subset such as `NotificationFeature.statusSubset`.
 - Unexpected frames, vendors, and payloads fail closed. Unsolicited PDUs fail closed unless the caller handles notifications.
 - Identity gate: model ID contains `MTW4`, firmware `>= 5.13.1`.

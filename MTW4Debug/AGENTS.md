@@ -1,6 +1,6 @@
 # MTW4Debug
 
-Protocol debug app. Full catalog inspector: decoded property table, raw hex, TX/RX logs, and live notification updates.
+Protocol debug app. Full catalog inspector: decoded property table, raw hex, TX/RX logs, live notification updates, and discrete writes.
 
 ## Owns
 
@@ -21,11 +21,14 @@ Import protocol, transport, and decoders from `MTW4Core`. Keep catalog and frami
 4. Register notifications with `CommandCatalog.registerNotifications(NotificationFeature.debugCatalog)`.
 5. Walk `CommandCatalog.staticReadsAfterGate()`, including feature-page, paired-device, and Auracast follow-up reads.
 6. Show each decoded value and raw payload. Keep the session open and apply later notifications to matching rows.
+7. Discrete writable rows show a human-readable Write dropdown. Selecting a value sends that SET immediately.
 
 ## Behavior
 
-- Stay GET-only for property values in this pass. The table may mark a property writable for later work; sends still go through the GET/register allowlist.
-- Send one GET or register at a time. Disable Connect, Refresh, Reload, and the device picker while a command is in flight.
+- Allow discrete SETs from the Write dropdown: on/off toggles, anti-wind, audio/prompt mode, sidetone, and BT compatibility. Leave MMI, range, and personalization writes disabled.
+- Send one GET, register, or SET at a time. Disable Connect, Refresh, Reload, the device picker, and every Write dropdown while a command is in flight. Ignore a dropdown change that arrives while busy.
+- After a SET, do not re-GET. Update Value from a notification when one arrives; Refresh remains the fallback.
+- On a SET error PDU, show the error, keep the session, and restore the previous dropdown value.
 - Plant a UI `LogTree` so `AppLog` lines appear in the Logs pane. The system tree still records the same lines.
 - Fail closed on unexpected replies: disconnect and stop the pass.
 - Handle notification PDUs: update matching rows, log notifications with no row, and keep the session. Non-notification unsolicited PDUs stop the session.
@@ -37,4 +40,4 @@ Import protocol, transport, and decoders from `MTW4Core`. Keep catalog and frami
 xcodebuild -project MTW4-MacOS.xcodeproj -scheme MTW4Debug -configuration Debug build
 ```
 
-Done when the debug app builds, registers notifications, presents the full GET table and logs, and live-updates rows from notifications.
+Done when the debug app builds, registers notifications, presents the full GET table and logs, live-updates rows from notifications, and sends discrete SETs from the Write dropdown.

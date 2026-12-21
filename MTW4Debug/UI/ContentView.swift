@@ -60,7 +60,7 @@ struct ContentView: View {
                     .foregroundStyle(.red)
                     .textSelection(.enabled)
             } else {
-                Text("Notifications update matching rows. Unexpected non-notification replies disconnect the session.")
+                Text("Pick a write value to send it immediately. Notifications update matching rows. One GET or SET runs at a time.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -74,10 +74,24 @@ struct ContentView: View {
         Table(session.rows) {
             TableColumn("Name", value: \.name)
             TableColumn("GET", value: \.command)
-            TableColumn("Writable later") { row in
-                Text(row.writable ? "yes" : "no")
+            TableColumn("Write") { row in
+                if row.writeChoices.isEmpty {
+                    Text("")
+                } else {
+                    Picker("Write", selection: writeSelection(for: row)) {
+                        if row.selectedWriteID.isEmpty {
+                            Text("—").tag("")
+                        }
+                        ForEach(row.writeChoices) { choice in
+                            Text(choice.label).tag(choice.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .disabled(session.isBusy || !session.isConnected)
+                }
             }
-            .width(110)
+            .width(180)
             TableColumn("Value", value: \.value)
             TableColumn("Raw hex", value: \.rawHex)
         }
@@ -102,6 +116,18 @@ struct ContentView: View {
     private func deviceLabel(_ device: PairedBluetoothDevice) -> String {
         let connection = device.isConnected ? "connected" : "paired"
         return "\(device.name) (\(connection))"
+    }
+
+    private func writeSelection(for row: PropertyRow) -> Binding<String> {
+        Binding(
+            get: {
+                session.rows.first(where: { $0.id == row.id })?.selectedWriteID ?? row.selectedWriteID
+            },
+            set: { newValue in
+                guard !session.isBusy else { return }
+                Task { await session.write(rowID: row.id, choiceID: newValue) }
+            }
+        )
     }
 }
 

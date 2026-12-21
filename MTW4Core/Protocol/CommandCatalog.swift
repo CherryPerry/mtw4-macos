@@ -51,6 +51,43 @@ public struct ReadRequest: Equatable {
     }
 }
 
+public struct WriteChoice: Equatable, Identifiable, Hashable {
+    public var id: String
+    public var label: String
+    public var payload: Data
+
+    public init(id: String, label: String, payload: Data) {
+        self.id = id
+        self.label = label
+        self.payload = payload
+    }
+}
+
+public struct WriteRequest: Equatable {
+    public var name: String
+    public var vendor: UInt16
+    public var command: UInt16
+    public var payload: Data
+    public var timeout: TimeInterval
+
+    public init(name: String, vendor: UInt16, command: UInt16, payload: Data, timeout: TimeInterval) {
+        self.name = name
+        self.vendor = vendor
+        self.command = command
+        self.payload = payload
+        self.timeout = timeout
+    }
+
+    public var id: GaiaCommandID { GaiaCommandID(vendor: vendor, command: command) }
+
+    public var commandLabel: String {
+        if payload.isEmpty {
+            return id.label
+        }
+        return "\(id.label) [\(Hex.string(payload))]"
+    }
+}
+
 public enum NotificationFeature {
     public static let core: UInt8 = 0
     public static let device: UInt8 = 2
@@ -361,6 +398,152 @@ public enum CommandCatalog {
             return
         }
         try assertReadable(request)
+    }
+
+    public static let allowedWrites: Set<GaiaCommandID> = [
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1A04),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1A00),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1804),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1800),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x0608),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x060A),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x0817),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x0407),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x080C),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x080A),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1606),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x1008),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x0803),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x0801),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x0805),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x0405),
+    ]
+
+    public static func discreteWriteChoices(for request: ReadRequest) -> [WriteChoice] {
+        guard request.writable, request.writeCommand != nil else { return [] }
+        switch (request.vendor, request.command) {
+        case (GaiaVendor.sennheiser, 0x1A05),
+             (GaiaVendor.sennheiser, 0x1805),
+             (GaiaVendor.sennheiser, 0x1801),
+             (GaiaVendor.sennheiser, 0x0609),
+             (GaiaVendor.sennheiser, 0x060B),
+             (GaiaVendor.sennheiser, 0x0818),
+             (GaiaVendor.sennheiser, 0x0408),
+             (GaiaVendor.sennheiser, 0x080D),
+             (GaiaVendor.sennheiser, 0x080B),
+             (GaiaVendor.sennheiser, 0x1607):
+            return [
+                WriteChoice(id: "off", label: "off", payload: Data([0x00])),
+                WriteChoice(id: "on", label: "on", payload: Data([0x01])),
+            ]
+        case (GaiaVendor.sennheiser, 0x1009):
+            return [
+                WriteChoice(id: "off", label: "off", payload: Data([0x00])),
+                WriteChoice(id: "bass-boost", label: "bass boost", payload: Data([0x01])),
+            ]
+        case (GaiaVendor.sennheiser, 0x1A01):
+            return [
+                WriteChoice(id: "anti-wind-off", label: "anti-wind off", payload: Data([0x01, 0x00])),
+                WriteChoice(id: "anti-wind-on", label: "anti-wind on", payload: Data([0x01, 0x01])),
+            ]
+        case (GaiaVendor.sennheiser, 0x0804):
+            return [
+                WriteChoice(id: "off", label: "Off", payload: Data([0x00, 0x00])),
+                WriteChoice(id: "user-eq", label: "User EQ", payload: Data([0x00, 0x01])),
+                WriteChoice(id: "speech", label: "Speech", payload: Data([0x00, 0x02])),
+                WriteChoice(id: "personalized", label: "Personalized sound", payload: Data([0x00, 0x03])),
+            ]
+        case (GaiaVendor.sennheiser, 0x0802):
+            return [
+                WriteChoice(id: "tone-voice-off", label: "tone+voice off", payload: Data([0x00])),
+                WriteChoice(id: "tone-on", label: "tone on", payload: Data([0x01])),
+                WriteChoice(id: "tone-voice-on", label: "tone+voice on", payload: Data([0x02])),
+            ]
+        case (GaiaVendor.sennheiser, 0x0806):
+            return (0...3).map { value in
+                WriteChoice(id: "\(value)", label: "\(value)", payload: Data([UInt8(value)]))
+            }
+        case (GaiaVendor.sennheiser, 0x0406):
+            return [
+                WriteChoice(id: "better-audio", label: "better audio", payload: Data([0x00])),
+                WriteChoice(id: "better-compatibility", label: "better compatibility", payload: Data([0x01])),
+            ]
+        default:
+            return []
+        }
+    }
+
+    public static func selectedWriteID(for request: ReadRequest, decodedText: String) -> String? {
+        let choices = discreteWriteChoices(for: request)
+        guard !choices.isEmpty else { return nil }
+        switch (request.vendor, request.command) {
+        case (GaiaVendor.sennheiser, 0x1A01):
+            if decodedText.contains("anti-wind 1") { return "anti-wind-on" }
+            if decodedText.contains("anti-wind 0") { return "anti-wind-off" }
+            return nil
+        case (GaiaVendor.sennheiser, 0x0804):
+            if decodedText.hasPrefix("Off") { return "off" }
+            if decodedText.hasPrefix("User EQ") { return "user-eq" }
+            if decodedText.hasPrefix("Speech") { return "speech" }
+            if decodedText.hasPrefix("Personalized sound") { return "personalized" }
+            return nil
+        case (GaiaVendor.sennheiser, 0x1009):
+            if decodedText.contains("bass boost") || decodedText.hasPrefix("0x01") { return "bass-boost" }
+            if decodedText.hasPrefix("0x00") { return "off" }
+            return nil
+        default:
+            return choices.first { $0.label == decodedText }?.id
+        }
+    }
+
+    public static func writeRequest(for request: ReadRequest, choice: WriteChoice) throws -> WriteRequest {
+        guard let writeCommand = request.writeCommand else {
+            throw ProtocolError.commandNotAllowed(vendor: request.vendor, command: request.command)
+        }
+        let write = WriteRequest(
+            name: request.name,
+            vendor: request.vendor,
+            command: writeCommand,
+            payload: choice.payload,
+            timeout: request.timeout
+        )
+        try assertWritable(write)
+        guard discreteWriteChoices(for: request).contains(choice) else {
+            throw ProtocolError.commandNotAllowed(vendor: write.vendor, command: write.command)
+        }
+        return write
+    }
+
+    public static func assertWritable(_ request: WriteRequest) throws {
+        if blockedCommands.contains(request.id) {
+            throw ProtocolError.commandNotAllowed(vendor: request.vendor, command: request.command)
+        }
+        if request.command & 0x0180 != 0 {
+            throw ProtocolError.commandNotAllowed(vendor: request.vendor, command: request.command)
+        }
+        guard allowedWrites.contains(request.id) else {
+            throw ProtocolError.commandNotAllowed(vendor: request.vendor, command: request.command)
+        }
+        guard isAllowedWritePayload(request) else {
+            throw ProtocolError.commandNotAllowed(vendor: request.vendor, command: request.command)
+        }
+    }
+
+    private static func isAllowedWritePayload(_ request: WriteRequest) -> Bool {
+        switch request.command {
+        case 0x1A04, 0x1804, 0x1800, 0x0608, 0x060A, 0x0817, 0x0407, 0x080C, 0x080A, 0x1606, 0x1008, 0x0405:
+            return request.payload.count == 1 && (request.payload[request.payload.startIndex] == 0 || request.payload[request.payload.startIndex] == 1)
+        case 0x1A00:
+            return Array(request.payload) == [0x01, 0x00] || Array(request.payload) == [0x01, 0x01]
+        case 0x0803:
+            return request.payload.count == 2 && request.payload[request.payload.startIndex] == 0 && request.payload[request.payload.startIndex + 1] <= 3
+        case 0x0801:
+            return request.payload.count == 1 && request.payload[request.payload.startIndex] <= 2
+        case 0x0805:
+            return request.payload.count == 1 && request.payload[request.payload.startIndex] <= 3
+        default:
+            return false
+        }
     }
 
     public static func write(_ name: String, vendor: UInt16 = GaiaVendor.sennheiser, command: UInt16, payload: Data) throws -> Never {

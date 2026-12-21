@@ -78,7 +78,11 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
     public var onClosed: (() -> Void)?
 
     private struct PendingRequest {
-        var request: ReadRequest
+        var vendor: UInt16
+        var command: UInt16
+        var payload: Data
+        var timeout: TimeInterval
+        var commandLabel: String
         var continuation: CheckedContinuation<GaiaPDU, Error>
     }
 
@@ -103,7 +107,34 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
 
     public func request(_ request: ReadRequest) async throws -> GaiaPDU {
         try CommandCatalog.assertSendable(request)
-        return try await withCheckedThrowingContinuation { continuation in
+        return try await send(
+            vendor: request.vendor,
+            command: request.command,
+            payload: request.payload,
+            timeout: request.timeout,
+            commandLabel: request.commandLabel
+        )
+    }
+
+    public func write(_ request: WriteRequest) async throws -> GaiaPDU {
+        try CommandCatalog.assertWritable(request)
+        return try await send(
+            vendor: request.vendor,
+            command: request.command,
+            payload: request.payload,
+            timeout: request.timeout,
+            commandLabel: request.commandLabel
+        )
+    }
+
+    private func send(
+        vendor: UInt16,
+        command: UInt16,
+        payload: Data,
+        timeout: TimeInterval,
+        commandLabel: String
+    ) async throws -> GaiaPDU {
+        try await withCheckedThrowingContinuation { continuation in
             thread.perform {
                 if let closedError = self.closedError {
                     continuation.resume(throwing: closedError)
@@ -119,12 +150,19 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
                 }
 
                 do {
-                    let pdu = GaiaPDU(vendor: request.vendor, command: request.command, payload: request.payload)
+                    let pdu = GaiaPDU(vendor: vendor, command: command, payload: payload)
                     let frame = try GaiaFraming.encode(pdu)
-                    self.pending = PendingRequest(request: request, continuation: continuation)
+                    self.pending = PendingRequest(
+                        vendor: vendor,
+                        command: command,
+                        payload: payload,
+                        timeout: timeout,
+                        commandLabel: commandLabel,
+                        continuation: continuation
+                    )
                     AppLog.tx(Hex.string(frame))
                     try self.writeLocked(frame)
-                    self.scheduleTimeout(for: request)
+                    self.scheduleTimeout(commandLabel: commandLabel, timeout: timeout)
                 } catch {
                     continuation.resume(throwing: error)
                 }
@@ -324,19 +362,19 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
         }
     }
 
-    private func scheduleTimeout(for request: ReadRequest) {
+    private func scheduleTimeout(commandLabel: String, timeout: TimeInterval) {
         guard let runLoop = thread.runLoop else { return }
-        let timer = Timer(timeInterval: request.timeout, repeats: false) { [weak self] _ in
-            self?.timeoutLocked(for: request)
+        let timer = Timer(timeInterval: timeout, repeats: false) { [weak self] _ in
+            self?.timeoutLocked(commandLabel: commandLabel)
         }
         runLoop.add(timer, forMode: .default)
     }
 
-    private func timeoutLocked(for request: ReadRequest) {
-        guard let pending, pending.request == request else { return }
+    private func timeoutLocked(commandLabel: String) {
+        guard let pending, pending.commandLabel == commandLabel else { return }
         self.pending = nil
-        AppLog.error("Timeout waiting for \(request.commandLabel).")
-        pending.continuation.resume(throwing: ProtocolError.timeout(command: request.commandLabel))
+        AppLog.error("Timeout waiting for \(commandLabel).")
+        pending.continuation.resume(throwing: ProtocolError.timeout(command: commandLabel))
     }
 
     private func failPendingLocked(_ error: Error) {
@@ -352,13 +390,13 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
             for pdu in pdus {
                 AppLog.rx(Hex.string(pdu.encodeInner()))
                 if let pending {
-                    let expectedResponse = pending.request.command | GaiaPacketType.response.rawValue
-                    let expectedError = pending.request.command | GaiaPacketType.error.rawValue
-                    if pdu.vendor == pending.request.vendor && (pdu.command == expectedResponse || pdu.command == expectedError) {
+                    let expectedResponse = pending.command | GaiaPacketType.response.rawValue
+                    let expectedError = pending.command | GaiaPacketType.error.rawValue
+                    if pdu.vendor == pending.vendor && (pdu.command == expectedResponse || pdu.command == expectedError) {
                         self.pending = nil
                         if pdu.command == expectedError {
                             let code = pdu.payload.first ?? 0xFF
-                            pending.continuation.resume(throwing: ProtocolError.errorPDU(command: pending.request.commandLabel, code: code, raw: pdu.payload))
+                            pending.continuation.resume(throwing: ProtocolError.errorPDU(command: pending.commandLabel, code: code, raw: pdu.payload))
                         } else {
                             pending.continuation.resume(returning: pdu)
                         }

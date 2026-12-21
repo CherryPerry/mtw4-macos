@@ -242,4 +242,53 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(updates[1].decoded.text, "1.0 dB (10 cB)")
         XCTAssertThrowsError(try Decoders.decodeEQGainNotification(Data([0x00, 0x0A])))
     }
+
+    func testDiscreteWriteAllowlistAndPayloads() throws {
+        let ancOn = try CommandCatalog.writeRequest(
+            for: CommandCatalog.ancStatusRead,
+            choice: WriteChoice(id: "on", label: "on", payload: Data([0x01]))
+        )
+        XCTAssertEqual(ancOn.command, 0x1A04)
+        XCTAssertEqual(Array(ancOn.payload), [0x01])
+        XCTAssertNoThrow(try CommandCatalog.assertWritable(ancOn))
+
+        let audio = try CommandCatalog.writeRequest(
+            for: CommandCatalog.read("Audio mode", command: 0x0804, writable: true, writeCommand: 0x0803),
+            choice: WriteChoice(id: "speech", label: "Speech", payload: Data([0x00, 0x02]))
+        )
+        XCTAssertEqual(audio.command, 0x0803)
+        XCTAssertEqual(Array(audio.payload), [0x00, 0x02])
+
+        let antiWind = try CommandCatalog.writeRequest(
+            for: CommandCatalog.ancModesRead,
+            choice: WriteChoice(id: "anti-wind-on", label: "anti-wind on", payload: Data([0x01, 0x01]))
+        )
+        XCTAssertEqual(antiWind.command, 0x1A00)
+        XCTAssertEqual(Array(antiWind.payload), [0x01, 0x01])
+
+        XCTAssertTrue(CommandCatalog.discreteWriteChoices(for: CommandCatalog.read("Transparent Hearing level", command: 0x1803, writable: true, writeCommand: 0x1802)).isEmpty)
+        XCTAssertTrue(CommandCatalog.discreteWriteChoices(for: CommandCatalog.read("EQ band 0", command: 0x1002, payload: Data([0x00]), writable: true, writeCommand: 0x1001)).isEmpty)
+        XCTAssertTrue(
+            CommandCatalog.discreteWriteChoices(
+                for: CommandCatalog.read("MMI right single tap", command: 0x1601, payload: Data([0x00, 0x01]), writable: true, writeCommand: 0x1600)
+            ).isEmpty
+        )
+
+        XCTAssertThrowsError(
+            try CommandCatalog.assertWritable(
+                WriteRequest(name: "MMI", vendor: GaiaVendor.sennheiser, command: 0x1600, payload: Data([0x00, 0x01, 0x01]), timeout: 6)
+            )
+        )
+        XCTAssertThrowsError(
+            try CommandCatalog.assertWritable(
+                WriteRequest(name: "TH level", vendor: GaiaVendor.sennheiser, command: 0x1802, payload: Data([50]), timeout: 6)
+            )
+        )
+        XCTAssertThrowsError(
+            try CommandCatalog.assertWritable(
+                WriteRequest(name: "ANC status", vendor: GaiaVendor.sennheiser, command: 0x1A04, payload: Data([0x02]), timeout: 6)
+            )
+        )
+        XCTAssertThrowsError(try CommandCatalog.write("ANC status", command: 0x1A04, payload: Data([0x01])))
+    }
 }

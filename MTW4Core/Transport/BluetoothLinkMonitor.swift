@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 import IOBluetooth
 
@@ -6,6 +7,7 @@ public final class BluetoothLinkMonitor: NSObject {
 
     private var connectNotification: IOBluetoothUserNotification?
     private var disconnectNotifications: [String: IOBluetoothUserNotification] = [:]
+    private var audioDevicesListener: AudioObjectPropertyListenerBlock?
     private var started = false
 
     public override init() {
@@ -26,12 +28,16 @@ public final class BluetoothLinkMonitor: NSObject {
             forConnectNotifications: self,
             selector: #selector(deviceConnected(_:device:))
         )
+        // IOBluetooth connect notifications can miss TW 4 audio-link changes because
+        // isConnected() stays false; republish when CoreAudio adds or removes devices.
+        startAudioDeviceListener()
         publish()
     }
 
     public func stop() {
         connectNotification?.unregister()
         connectNotification = nil
+        stopAudioDeviceListener()
         for notification in disconnectNotifications.values {
             notification.unregister()
         }
@@ -72,5 +78,42 @@ public final class BluetoothLinkMonitor: NSObject {
                 selector: #selector(deviceDisconnected(_:device:))
             )
         }
+    }
+
+    private func startAudioDeviceListener() {
+        guard audioDevicesListener == nil else { return }
+        var property = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            self?.publish()
+        }
+        let status = AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &property,
+            DispatchQueue.main,
+            listener
+        )
+        if status == noErr {
+            audioDevicesListener = listener
+        }
+    }
+
+    private func stopAudioDeviceListener() {
+        guard let listener = audioDevicesListener else { return }
+        var property = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectRemovePropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &property,
+            DispatchQueue.main,
+            listener
+        )
+        audioDevicesListener = nil
     }
 }

@@ -13,7 +13,7 @@ Open `MTW4-MacOS.xcodeproj`.
 | `MTW4Debug` | Protocol inspector: full GET catalog, property table, logs, notification updates, discrete writes |
 | `MTW4CoreTests` | Protocol and decoder tests |
 
-Pair the earbuds first. `MTW4` discovers MOMENTUM TW 4 automatically, opens and closes the RFCOMM session with the headphone link, and has no device picker or Connect/Disconnect buttons. It registers battery, ANC, and Transparent Hearing notifications, live-updates those fields, and can SET ANC Off / On / Anti-wind and Transparent Hearing on/off. `MTW4Debug` still uses the manual Connect flow, registers for notifications after the identity gate, updates matching table rows when notifications arrive, and can SET discrete writable properties from the Write dropdown. One GET or SET runs at a time.
+Pair the earbuds first. `MTW4` discovers MOMENTUM TW 4 automatically, opens and closes the RFCOMM session only while the headphone Classic link is already connected, and has no device picker or Connect/Disconnect buttons. It registers battery, ANC, and Transparent Hearing notifications, live-updates those fields, and can SET ANC Off / On / Anti-wind and Transparent Hearing on/off. `MTW4Debug` still uses the manual Connect flow, registers for notifications after the identity gate, updates matching table rows when notifications arrive, and can SET discrete writable properties from the Write dropdown. One GET or SET runs at a time.
 
 ## Build
 

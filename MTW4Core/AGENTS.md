@@ -29,7 +29,8 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 - Public types used by the apps stay `public`.
 - `PairedDevices.connectedTW4` returns a TW 4 from the connected-device list.
 - `PairedDevices.preferredTW4` selects a connected TW 4 first, then any paired TW 4.
-- `BluetoothLinkMonitor` publishes the paired-device list on start and whenever IOBluetooth reports a connect or disconnect.
+- `PairedDevices` marks a device connected when IOBluetooth reports connected, or when CoreAudio has a live Bluetooth device whose UID contains that address. MOMENTUM TW 4 can play audio while `IOBluetoothDevice.isConnected()` is still false.
+- `BluetoothLinkMonitor` publishes the paired-device list on start, whenever IOBluetooth reports a connect or disconnect, and whenever the CoreAudio device list changes.
 - Log through `AppLog`. Planted `LogTree`s receive every entry. `SystemLogTree` writes unified logging; Debug plants a UI tree for the on-screen log.
 
 ## Status reads used by MTW4

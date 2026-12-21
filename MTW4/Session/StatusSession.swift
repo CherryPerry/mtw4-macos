@@ -151,7 +151,6 @@ final class StatusSession: ObservableObject {
         headphoneName = discovered?.name
         headphonesFound = discovered != nil
         headphonesConnected = discovered?.isConnected ?? false
-        let becameConnected = headphonesConnected && !lastHeadphonesConnected
         let becameDisconnected = !headphonesConnected && lastHeadphonesConnected
         lastHeadphonesConnected = headphonesConnected
 
@@ -188,7 +187,7 @@ final class StatusSession: ObservableObject {
             return
         }
 
-        if headphonesConnected || becameConnected || previousAddress == nil {
+        if headphonesConnected {
             queueAutoConnect(named: discovered.name)
             return
         }
@@ -197,6 +196,7 @@ final class StatusSession: ObservableObject {
     }
 
     private func queueAutoConnect(named name: String) {
+        guard headphonesConnected else { return }
         guard !connectQueued, !isBusy, !isConnected else { return }
         cancelRetry()
         connectQueued = true
@@ -423,7 +423,7 @@ final class StatusSession: ObservableObject {
         guard headphonesFound else { return }
         retryTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled, !isConnected, !isBusy, headphonesFound else { return }
+            guard !Task.isCancelled, !isConnected, !isBusy, headphonesConnected else { return }
             AppLog.sessionNotice("Retrying session after failure.")
             queueAutoConnect(named: headphoneName ?? "MOMENTUM TW 4")
         }

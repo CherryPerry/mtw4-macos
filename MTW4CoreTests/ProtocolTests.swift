@@ -164,6 +164,36 @@ final class ProtocolTests: XCTestCase {
         XCTAssertFalse(PairedDevices.looksLikeTW4(name: "Keyboard"))
     }
 
+    func testBluetoothAudioLinkCountsAsConnected() {
+        XCTAssertEqual(PairedDevices.normalizeAddress("80:c3:ba:64:9a:03"), "80-C3-BA-64-9A-03")
+        XCTAssertEqual(PairedDevices.addressFromAudioUID("80-C3-BA-64-9A-03:output"), "80-C3-BA-64-9A-03")
+        XCTAssertEqual(PairedDevices.addressFromAudioUID("80-C3-BA-64-9A-03:input"), "80-C3-BA-64-9A-03")
+        XCTAssertNil(PairedDevices.addressFromAudioUID("BuiltInSpeakerDevice"))
+
+        let audio = Set(["80-C3-BA-64-9A-03"])
+        XCTAssertTrue(
+            PairedDevices.linkIsConnected(
+                ioConnected: false,
+                address: "80-c3-ba-64-9a-03",
+                audioAddresses: audio
+            )
+        )
+        XCTAssertTrue(
+            PairedDevices.linkIsConnected(
+                ioConnected: true,
+                address: "68-fe-f7-4b-36-d7",
+                audioAddresses: []
+            )
+        )
+        XCTAssertFalse(
+            PairedDevices.linkIsConnected(
+                ioConnected: false,
+                address: "80-c3-ba-64-9a-03",
+                audioAddresses: []
+            )
+        )
+    }
+
     func testPlantedLogTreeReceivesEntries() {
         final class RecordingTree: LogTree {
             var entries: [AppLogEntry] = []

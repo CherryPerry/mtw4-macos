@@ -22,6 +22,9 @@
 		C10000000000000000000015 /* MTW4App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000016 /* MTW4App.swift */; };
 		C10000000000000000000017 /* StatusSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000018 /* StatusSession.swift */; };
 		C10000000000000000000019 /* StatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1000000000000000000001A /* StatusView.swift */; };
+		C1000000000000000000006E /* StatusMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1000000000000000000006F /* StatusMenu.swift */; };
+		C10000000000000000000070 /* sennheiser-s.png in Resources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000071 /* sennheiser-s.png */; };
+		C10000000000000000000072 /* StatusBarIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000073 /* StatusBarIcon.swift */; };
 		C1000000000000000000001B /* libMTW4Core.a in Frameworks */ = {isa = PBXBuildFile; fileRef = C1000000000000000000001C /* libMTW4Core.a */; };
 		C1000000000000000000001D /* IOBluetooth.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C10000000000000000000014 /* IOBluetooth.framework */; };
 		C1000000000000000000001E /* MTW4DebugApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1000000000000000000001F /* MTW4DebugApp.swift */; };
@@ -79,6 +82,9 @@
 		C10000000000000000000016 /* MTW4App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MTW4App.swift; sourceTree = "<group>"; };
 		C10000000000000000000018 /* StatusSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusSession.swift; sourceTree = "<group>"; };
 		C1000000000000000000001A /* StatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusView.swift; sourceTree = "<group>"; };
+		C1000000000000000000006F /* StatusMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenu.swift; sourceTree = "<group>"; };
+		C10000000000000000000071 /* sennheiser-s.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "sennheiser-s.png"; path = "AppIcon.icon/Assets/sennheiser-s.png"; sourceTree = SOURCE_ROOT; };
+		C10000000000000000000073 /* StatusBarIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarIcon.swift; sourceTree = "<group>"; };
 		C10000000000000000000031 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C10000000000000000000032 /* MTW4.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MTW4.entitlements; sourceTree = "<group>"; };
 		C1000000000000000000001F /* MTW4DebugApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MTW4DebugApp.swift; sourceTree = "<group>"; };
@@ -220,6 +226,7 @@
 				C10000000000000000000044 /* UI */,
 				C10000000000000000000031 /* Info.plist */,
 				C10000000000000000000032 /* MTW4.entitlements */,
+				C10000000000000000000071 /* sennheiser-s.png */,
 			);
 			path = MTW4;
 			sourceTree = "<group>";
@@ -236,6 +243,8 @@
 			isa = PBXGroup;
 			children = (
 				C1000000000000000000001A /* StatusView.swift */,
+				C1000000000000000000006F /* StatusMenu.swift */,
+				C10000000000000000000073 /* StatusBarIcon.swift */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -446,6 +455,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C10000000000000000000065 /* AppIcon.icon in Resources */,
+				C10000000000000000000070 /* sennheiser-s.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -485,6 +495,8 @@
 				C10000000000000000000015 /* MTW4App.swift in Sources */,
 				C10000000000000000000017 /* StatusSession.swift in Sources */,
 				C10000000000000000000019 /* StatusView.swift in Sources */,
+				C1000000000000000000006E /* StatusMenu.swift in Sources */,
+				C10000000000000000000072 /* StatusBarIcon.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -26,6 +26,8 @@
 	<string>1</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>LSUIElement</key>
+	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>MTW4 reads battery, ANC, and Transparent Hearing from a paired MOMENTUM True Wireless 4.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>

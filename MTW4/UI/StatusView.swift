@@ -2,7 +2,7 @@ import SwiftUI
 import MTW4Core
 
 struct StatusView: View {
-    @StateObject private var session = StatusSession()
+    @ObservedObject var session: StatusSession
 
     var body: some View {
         ScrollView {

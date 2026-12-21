@@ -1,17 +1,27 @@
 # MTW4
 
-Main macOS app. Shows battery levels, ANC status/mode, and Transparent Hearing status for a paired MOMENTUM TW 4, and can SET ANC product mode and Transparent Hearing.
+Main macOS menu-bar app. Shows battery levels, ANC status/mode, and Transparent Hearing status for a paired MOMENTUM TW 4, and can SET ANC product mode and Transparent Hearing.
 
 ## Owns
 
-- `MTW4App.swift` — app entry
+- `MTW4App.swift` — app entry, `MenuBarExtra`, and the status `Window`
 - `Session/StatusSession.swift` — connect, identity gate, status reads
-- `UI/StatusView.swift` — status UI
+- `UI/StatusMenu.swift` — menu-bar menu
+- `UI/StatusView.swift` — status window UI
 - `Info.plist`, `MTW4.entitlements`
 - Shared `../AppIcon.icon` — Tahoe / current macOS Icon Composer source
 - Shared `../scripts/copy-legacy-app-icon.sh` — builds macOS 15 `AppIcon.icns` with Icon Composer `ictool`
 
 Import protocol, transport, and models from `MTW4Core`. Keep this target limited to session flow and presentation.
+
+## Presentation
+
+- Run as a menu-bar app. `LSUIElement` keeps it out of the Dock. Do not open the status window on launch.
+- Own one `StatusSession` at app level so discovery and the RFCOMM session run while the window is closed.
+- Menu-bar icon: the Sennheiser S from `AppIcon.icon/Assets/sennheiser-s.png` when the TW 4 link is connected, the same mark crossed out otherwise.
+- Menu always shows status, Show, and Exit. Show opens the status window. Exit quits the app.
+- When `DeviceStatus` is available, also show Battery `L/R/Case` with a per-earbud submenu, ANC mode with an Off / On / Anti-wind submenu, and Transparent Hearing as a click-to-toggle item labeled On or Off.
+- Keep the existing status window for the same displayed fields, Refresh, and ANC/TH controls.
 
 ## Read path
 
@@ -53,4 +63,4 @@ Controls:
 xcodebuild -project MTW4-MacOS.xcodeproj -scheme MTW4 -configuration Debug build
 ```
 
-Done when the app builds, the status screen still shows only the displayed fields, notifications update those fields, and ANC/TH controls send the mapped SETs.
+Done when the app builds, stays out of the Dock, shows the menu-bar icon and menu, the status window still shows only the displayed fields, notifications update those fields, and ANC/TH controls send the mapped SETs.

@@ -20,12 +20,12 @@ struct StatusMenu: View {
                 Text("Case \(batteryLabel(deviceStatus.battery.caseLevel))")
             }
 
-            Menu("ANC \(session.displayedANCMode.rawValue)") {
-                ForEach(ANCProductMode.allCases) { mode in
+            Menu("Noise control \(session.displayedNoiseControlMode.rawValue)") {
+                ForEach(NoiseControlMode.allCases) { mode in
                     Button {
-                        Task { await session.setANCProductMode(mode) }
+                        Task { await session.setNoiseControlMode(mode) }
                     } label: {
-                        if session.displayedANCMode == mode {
+                        if session.displayedNoiseControlMode == mode {
                             Label(mode.rawValue, systemImage: "checkmark")
                         } else {
                             Text(mode.rawValue)
@@ -36,11 +36,13 @@ struct StatusMenu: View {
             }
             .disabled(controlsDisabled)
 
-            Button("Transparent Hearing \(session.displayedHearingEnabled ? "On" : "Off")") {
-                guard !session.isBusy else { return }
-                Task { await session.setTransparentHearing(!session.displayedHearingEnabled) }
+            if session.showsAntiWindControl {
+                Button("Anti-wind \(session.displayedAntiWindEnabled ? "On" : "Off")") {
+                    guard !session.isBusy else { return }
+                    Task { await session.setAntiWind(!session.displayedAntiWindEnabled) }
+                }
+                .disabled(controlsDisabled)
             }
-            .disabled(controlsDisabled)
         }
 
         Divider()

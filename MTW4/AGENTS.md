@@ -1,6 +1,6 @@
 # MTW4
 
-Main macOS menu-bar app. Shows battery levels, ANC status/mode, and Transparent Hearing status for a paired MOMENTUM TW 4, and can SET ANC product mode and Transparent Hearing.
+Main macOS menu-bar app. Shows battery levels and exclusive Off / ANC / Transparency noise control for a paired MOMENTUM TW 4, and can SET those modes plus Anti-wind while ANC is enabled.
 
 ## Owns
 
@@ -20,8 +20,8 @@ Import protocol, transport, and models from `MTW4Core`. Keep this target limited
 - Own one `StatusSession` at app level so discovery and the RFCOMM session run while the window is closed.
 - Menu-bar icon: the Sennheiser S from `AppIcon.icon/Assets/sennheiser-s.png` when the TW 4 link is connected, the same mark crossed out otherwise.
 - Menu always shows status, Show, and Exit. Show opens the status window. Exit quits the app.
-- When `DeviceStatus` is available, also show Battery `L/R/Case` with a per-earbud submenu, ANC mode with an Off / On / Anti-wind submenu, and Transparent Hearing as a click-to-toggle item labeled On or Off.
-- Keep the existing status window for the same displayed fields, Refresh, and ANC/TH controls.
+- When `DeviceStatus` is available, also show Battery `L/R/Case` with a per-earbud submenu, noise control with an Off / ANC / Transparency submenu, and Anti-wind as a click-to-toggle item labeled On or Off only while ANC is enabled.
+- Keep the existing status window for the same displayed fields, Refresh, and noise-control / Anti-wind controls.
 
 ## Read path
 
@@ -31,24 +31,24 @@ Import protocol, transport, and models from `MTW4Core`. Keep this target limited
 4. Run `CommandCatalog.identityReads` and apply the firmware gate.
 5. Register notifications with `CommandCatalog.registerNotifications(NotificationFeature.statusSubset)`.
 6. Read `CommandCatalog.statusReads` and publish `DeviceStatus`.
-7. Keep the session open and apply battery, ANC, and Transparent Hearing notifications to `DeviceStatus`.
+7. Keep the session open and apply battery, ANC, ANC mode, and Transparent Hearing notifications to `DeviceStatus`.
 8. On a system disconnect callback, close the session and show the earbuds as not connected.
 
 Displayed fields:
 
 - Battery: left, right, case when the payload includes them
-- ANC status and product mode, plus anti-wind
-- Transparent Hearing on/off
+- Noise control: Off, ANC, or Transparency. Transparency wins when Transparent Hearing is on.
+- Anti-wind on/off, displayed only while noise control is ANC
 
 Controls:
 
-- ANC Off / On / Anti-wind, using `CommandCatalog.ancProductModeWrites`
-- Transparent Hearing on/off, using `CommandCatalog.transparentHearingStatusWrite`
+- Off / ANC / Transparency, using `CommandCatalog.noiseControlWrites`
+- Anti-wind on/off, using `CommandCatalog.antiWindWrite`, only while ANC is enabled
 
 ## Behavior
 
-- Send catalogued GET, status-subset register, and the displayed ANC/TH SET requests only.
-- Send one GET, register, or SET at a time. Disable Refresh and the ANC/TH controls while a command is in flight.
+- Send catalogued GET, status-subset register, and the displayed noise-control / Anti-wind SET requests only.
+- Send one GET, register, or SET at a time. Disable Refresh and the noise-control controls while a command is in flight.
 - After a SET, wait for a notification to update the displayed value. Refresh remains the fallback.
 - Keep Refresh for a manual status re-read while the session is open.
 - Fail closed on protocol or transport errors: disconnect, clear status, show the error, then retry only while the TW 4 Classic link is still connected.
@@ -63,4 +63,4 @@ Controls:
 xcodebuild -project MTW4-MacOS.xcodeproj -scheme MTW4 -configuration Debug build
 ```
 
-Done when the app builds, stays out of the Dock, shows the menu-bar icon and menu, the status window still shows only the displayed fields, notifications update those fields, and ANC/TH controls send the mapped SETs.
+Done when the app builds, stays out of the Dock, shows the menu-bar icon and menu, the status window still shows only the displayed fields, notifications update those fields, and noise-control / Anti-wind controls send the mapped SETs.

@@ -46,10 +46,10 @@ public struct ANCModeTable: Equatable {
     }
 }
 
-public enum ANCProductMode: String, Equatable, CaseIterable, Identifiable {
+public enum NoiseControlMode: String, Equatable, CaseIterable, Identifiable {
     case off = "Off"
-    case on = "On"
-    case antiWind = "Anti-wind"
+    case anc = "ANC"
+    case transparency = "Transparency"
 
     public var id: String { rawValue }
 }
@@ -72,13 +72,17 @@ public struct DeviceStatus: Equatable {
         self.transparentHearingEnabled = transparentHearingEnabled
     }
 
-    public var ancProductMode: ANCProductMode {
-        if !ancEnabled {
-            return .off
+    public var noiseControlMode: NoiseControlMode {
+        if transparentHearingEnabled {
+            return .transparency
         }
-        if ancModes.antiWind > 0 {
-            return .antiWind
+        if ancEnabled {
+            return .anc
         }
-        return .on
+        return .off
+    }
+
+    public var antiWindEnabled: Bool {
+        ancModes.antiWind > 0
     }
 }

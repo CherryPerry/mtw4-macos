@@ -2,7 +2,7 @@
 
 Implementation notes for a host app (macOS or otherwise) that talks to Sennheiser MOMENTUM True Wireless 4 earbuds.
 
-This document started as **static analysis** of Sennheiser Smart Control **4.9.5** (`versionCode` 178196), package `com.sennheiser.control`. A later macOS GET-only pass on a paired MOMENTUM TW 4 confirmed framing and several command behaviors; those live results are in §13. Items still marked **DUMP** need the raw table values or a Smart Control capture.
+This document started as **static analysis** of Sennheiser Smart Control **4.9.5** (`versionCode` 178196), package `com.sennheiser.control`. A later macOS GET-only pass on a paired MOMENTUM TW 4 confirmed framing and several command behaviors; those live results are in §13. A host SET capture of Off / ANC / Transparency transitions is in §14. Items still marked **DUMP** need the raw table values or a Smart Control capture.
 
 Primary sources:
 
@@ -296,10 +296,9 @@ Expected response shape:
 FF 03 00 <n>  04 95  07 03  <UINT8 left> <UINT8 right> [<UINT8 case>]
 ```
 
-Set ANC on, anti-wind off:
+Set ANC on from Off:
 
 ```
-FF 03 00 02  04 95  1A 00  01 00     # ANC mode 1, state 0
 FF 03 00 01  04 95  1A 04  01        # ANC status ON
 ```
 
@@ -377,7 +376,7 @@ Also available: `GetBatteryTypes` `0x060E` (UINT8 repeating). Not required for a
 
 ## 7. Noise control (ANC + Transparent Hearing)
 
-TW4 UI buttons: **Off**, **Anti-wind** (`anc_outdoor`), **On**. Transparent Hearing is a separate feature with a slider (`hasTransparentHearingSlider(MTW4) == true`).
+Live host capture treats **Off**, **ANC**, and **Transparency** as exclusive product states. Anti-wind is a separate ANC sub-toggle, available only while ANC is enabled. Transparent Hearing still has a level slider in the official app (`hasTransparentHearingSlider(MTW4) == true`).
 
 ### 7.1 ANC status — on/off
 
@@ -410,27 +409,48 @@ Get/notify layout:
 | 4 | mode | `3` = adaptive |
 | 5 | state | `0` off, `1` on |
 
-Set payload uses mode `1` and state `0` or `1`. The TW4 product only writes anti-wind this way.
+Set payload uses mode `1` and state `0` or `1`. The TW4 product writes anti-wind this way. Live Off / ANC / Transparency transitions did not send `0x1A00`.
 
-### 7.3 Product mapping (`Tw4Product` / GAIA product)
+### 7.3 ANC transparency mix — `0x1A03`
 
-Set:
+`tw4.json` does not list this pair. A live TW4 SET capture still emitted the notification when Transparent Hearing changed.
 
-| UI mode | Commands |
+| Direction | ID | Payload |
+|---|---|---|
+| Set | `0x1A02` | UINT8 level `0…100` |
+| Get | `0x1A03` | empty |
+| Get response / ntf | `0x1B03` / `0x1A83` | UINT8 level |
+| Error | `0x1B82` / `0x1B83` | |
+
+`0` = no transparency mix, `100` = full transparency. The working capture never sent `0x1A02`. Enabling Transparent Hearing produced `0x1A83 [64]`; leaving it produced `0x1A83 [00]`.
+
+### 7.4 Product mapping
+
+Static `Tw4Product` notes listed Off as `ANC_Status = OFF` only, and On as `ANC = [1, 0]` then `ANC_Status = ON`. The live SET capture used the sequences below. A first client should follow the capture.
+
+Set, from current state:
+
+| Transition | Commands |
 |---|---|
-| Anti-wind | `ANC = [1, 1]`, then `ANC_Status = ON` |
-| On | `ANC = [1, 0]`, then `ANC_Status = ON` |
-| Off | `ANC_Status = OFF` only |
+| Off | `ANC_Status = OFF`, then `TransparentHearing_Status = OFF` |
+| ANC from Off | `ANC_Status = ON` |
+| ANC from Transparency | `TransparentHearing_Status = OFF`, then `ANC_Status = ON` |
+| Transparency | `TransparentHearing_Status = ON` |
+| Anti-wind on, while ANC is enabled | `ANC = [1, 1]` |
+| Anti-wind off, while ANC is enabled | `ANC = [1, 0]` |
 
 Get:
 
-- `ANC_Status == 0` → Off
-- `ANC_Status == 1` and anti-wind state `> 0` → Anti-wind
-- `ANC_Status == 1` otherwise → On
+- `TransparentHearing_Status == 1` → Transparency
+- else `ANC_Status == 1` → ANC
+- else Off
+- Anti-wind is `ANC` mode table state `> 0`, shown only while the product mode is ANC
+
+Entering Transparency did not emit `0x1A85`. ANC status can still read on while Transparency is active.
 
 Comfort and adaptive bytes are present in the model. The TW4 ANC tile does not expose them as buttons. **DUMP:** read `0x1B01` on a stock device and record bytes 2–5.
 
-### 7.4 Transparent Hearing
+### 7.5 Transparent Hearing
 
 Three related properties:
 
@@ -836,11 +856,14 @@ Capture Smart Control while it connects and while you toggle each control. For e
 
 ### ANC / Transparent Hearing
 
-- [ ] Button Off: `0x1A04` payload
-- [ ] Button On: `0x1A00` then `0x1A04`, payloads
-- [ ] Button Anti-wind: `0x1A00 [1,1]` then `0x1A04 [1]`
+- [x] Off: `0x1A04 [00]`, then `0x1804 [00]`
+- [x] ANC from Off: `0x1A04 [01]` only
+- [x] ANC from Transparency: `0x1804 [00]`, then `0x1A04 [01]`
+- [x] Transparency: `0x1804 [01]`
+- [ ] Anti-wind toggle: `0x1A00 [1,1]` / `[1,0]` while ANC is enabled
 - [ ] `0x1B01` six mode bytes in each UI state
-- [ ] TH on/off uses `0x1804`/`0x1805`
+- [x] TH on/off uses `0x1804`/`0x1805`
+- [x] Transparency mix notification `0x1A83` (`64` on, `00` off)
 - [ ] TH slider uses `0x1802`/`0x1803`; min/max/default
 - [ ] Whether `0x1800` changes when “pause music” is toggled
 
@@ -886,3 +909,20 @@ Read-only pass from `MTW4-MacOS` against a paired `MOMENTUM TW 4`. No SET comman
 | Case `0x1203` / `0x1204` / `0x1205` | Succeeded on this pass |
 
 Still uncopied from the successful table: exact firmware, model-ID bytes, STRING encoding, battery `0x0703` length, EQ min/max units, sidetone value, and SDP cache after a Bluetooth restart.
+
+---
+
+## 14. Live SET findings (macOS capture, 2026-12-21)
+
+Host-driven RFCOMM capture of Off → ANC → Transparency → ANC → Off → Transparency → Off. Session was already open. Framing on this Mac client remains GAIA v3 `FF 03 00`.
+
+| Transition | Host SETs | Notable notifications |
+|---|---|---|
+| Off → ANC | `0x1A04 [01]` | `0x1A85 [01]` |
+| ANC → Transparency | `0x1804 [01]` | `0x1A83 [64]`, `0x1885 [01]` |
+| Transparency → ANC | `0x1804 [00]`, then `0x1A04 [01]` | `0x1A83 [00]`, `0x1885 [00]` |
+| ANC → Off | `0x1A04 [00]`, then `0x1804 [00]` | `0x1A85 [00]` |
+| Off → Transparency | `0x1804 [01]` | `0x1A83 [64]`, `0x1885 [01]` |
+| Transparency → Off | `0x1A04 [00]`, then `0x1804 [00]` | `0x1A83 [00]`, `0x1885 [00]` |
+
+No `0x1A00` appeared. No error PDUs. Anti-wind was not exercised.

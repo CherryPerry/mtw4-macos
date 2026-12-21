@@ -189,6 +189,7 @@ public enum CommandCatalog {
     public static let batteryRead = read("Battery", command: 0x0603, timeout: longTimeout)
     public static let ancStatusRead = read("ANC status", command: 0x1A05, writable: true, writeCommand: 0x1A04)
     public static let ancModesRead = read("ANC modes", command: 0x1A01, writable: true, writeCommand: 0x1A00)
+    public static let ancTransparencyMixRead = read("ANC transparency mix", command: 0x1A03)
     public static let transparentHearingStatusRead = read("Transparent Hearing status", command: 0x1805, writable: true, writeCommand: 0x1804)
 
     public static var statusReads: [ReadRequest] {
@@ -225,6 +226,7 @@ public enum CommandCatalog {
             read("Physical state", command: 0x0402),
             ancStatusRead,
             ancModesRead,
+            ancTransparencyMixRead,
             transparentHearingStatusRead,
             read("Transparent Hearing level", command: 0x1803, writable: true, writeCommand: 0x1802),
             read("Transparent Hearing pause-music", command: 0x1801, writable: true, writeCommand: 0x1800),
@@ -496,7 +498,7 @@ public enum CommandCatalog {
         }
     }
 
-    public static func ancProductModeWrites(_ mode: ANCProductMode) throws -> [WriteRequest] {
+    public static func noiseControlWrites(_ mode: NoiseControlMode, from current: DeviceStatus) throws -> [WriteRequest] {
         switch mode {
         case .off:
             return [
@@ -504,40 +506,44 @@ public enum CommandCatalog {
                     for: ancStatusRead,
                     choice: WriteChoice(id: "off", label: "off", payload: Data([0x00]))
                 ),
-            ]
-        case .on:
-            return [
                 try writeRequest(
-                    for: ancModesRead,
-                    choice: WriteChoice(id: "anti-wind-off", label: "anti-wind off", payload: Data([0x01, 0x00]))
+                    for: transparentHearingStatusRead,
+                    choice: WriteChoice(id: "off", label: "off", payload: Data([0x00]))
                 ),
+            ]
+        case .anc:
+            var writes: [WriteRequest] = []
+            if current.transparentHearingEnabled {
+                writes.append(
+                    try writeRequest(
+                        for: transparentHearingStatusRead,
+                        choice: WriteChoice(id: "off", label: "off", payload: Data([0x00]))
+                    )
+                )
+            }
+            writes.append(
                 try writeRequest(
                     for: ancStatusRead,
                     choice: WriteChoice(id: "on", label: "on", payload: Data([0x01]))
-                ),
-            ]
-        case .antiWind:
+                )
+            )
+            return writes
+        case .transparency:
             return [
                 try writeRequest(
-                    for: ancModesRead,
-                    choice: WriteChoice(id: "anti-wind-on", label: "anti-wind on", payload: Data([0x01, 0x01]))
-                ),
-                try writeRequest(
-                    for: ancStatusRead,
+                    for: transparentHearingStatusRead,
                     choice: WriteChoice(id: "on", label: "on", payload: Data([0x01]))
                 ),
             ]
         }
     }
 
-    public static func transparentHearingStatusWrite(enabled: Bool) throws -> WriteRequest {
+    public static func antiWindWrite(enabled: Bool) throws -> WriteRequest {
         try writeRequest(
-            for: transparentHearingStatusRead,
-            choice: WriteChoice(
-                id: enabled ? "on" : "off",
-                label: enabled ? "on" : "off",
-                payload: Data([enabled ? 0x01 : 0x00])
-            )
+            for: ancModesRead,
+            choice: enabled
+                ? WriteChoice(id: "anti-wind-on", label: "anti-wind on", payload: Data([0x01, 0x01]))
+                : WriteChoice(id: "anti-wind-off", label: "anti-wind off", payload: Data([0x01, 0x00]))
         )
     }
 

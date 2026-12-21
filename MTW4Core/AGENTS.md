@@ -23,7 +23,7 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 - Framing, command IDs, payload layouts, RFCOMM UUID, and ANC product-mode mapping follow the protocol doc.
 - `CommandCatalog.assertReadable` is the GET gate. `CommandCatalog.assertSendable` also allows Sennheiser `0x0007` register requests. `CommandCatalog.assertWritable` allows the discrete SET list used by Debug and the main app. `CommandCatalog.write` still refuses raw writes.
 - `CommandCatalog.registerNotifications` takes a caller-supplied feature list and builds one `0x0007` request per feature. Debug uses `NotificationFeature.debugCatalog`. The main app uses `NotificationFeature.statusSubset`.
-- `CommandCatalog.ancProductModeWrites` returns the Off / On / Anti-wind SET sequence. `CommandCatalog.transparentHearingStatusWrite` returns the TH on/off SET.
+- `CommandCatalog.noiseControlWrites` returns the Off / ANC / Transparency SET sequence for the current `DeviceStatus`. `CommandCatalog.antiWindWrite` returns the ANC-only Anti-wind SET.
 - Unexpected frames, vendors, and payloads fail closed. Unsolicited PDUs fail closed unless the caller handles notifications.
 - Identity gate: model ID contains `MTW4`, firmware `>= 5.13.1`.
 - Public types used by the apps stay `public`.
@@ -35,9 +35,9 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 
 ## Status reads used by MTW4
 
-`CommandCatalog.statusReads`: battery, ANC status, ANC modes, Transparent Hearing status.
+`CommandCatalog.statusReads`: battery, ANC status, ANC modes, Transparent Hearing status. Debug catalog also reads ANC transparency mix `0x1A03`.
 
-Main-app writes: `CommandCatalog.ancProductModeWrites` and `CommandCatalog.transparentHearingStatusWrite`.
+Main-app writes: `CommandCatalog.noiseControlWrites` and `CommandCatalog.antiWindWrite`.
 
 ## Verify
 

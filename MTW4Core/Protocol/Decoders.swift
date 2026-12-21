@@ -208,6 +208,13 @@ public enum Decoders {
             let modes = try decodeANCModes(payload, request: request)
             return DecodedValue(text: modes.summary)
 
+        case (GaiaVendor.sennheiser, 0x1A03):
+            let value = try uint8(payload, request: request)
+            guard value <= 100 else {
+                throw unexpected(request, expected: "ANC transparency mix 0...100", payload: payload)
+            }
+            return DecodedValue(text: "\(value)")
+
         case (GaiaVendor.sennheiser, 0x1803):
             let value = try uint8(payload, request: request)
             guard value <= 100 else {

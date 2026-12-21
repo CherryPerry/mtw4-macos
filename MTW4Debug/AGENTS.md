@@ -32,7 +32,7 @@ Import protocol, transport, and decoders from `MTW4Core`. Keep catalog and frami
 - Plant a UI `LogTree` so `AppLog` lines appear in the Logs pane. The system tree still records the same lines.
 - Fail closed on unexpected replies: disconnect and stop the pass.
 - Handle notification PDUs: update matching rows, log notifications with no row, and keep the session. Non-notification unsolicited PDUs stop the session.
-- Keep the main `MTW4` app limited to battery, ANC, and Transparent Hearing status.
+- Keep the main `MTW4` app limited to battery and exclusive Off / ANC / Transparency status, plus Anti-wind while ANC is enabled.
 
 ## Verify
 

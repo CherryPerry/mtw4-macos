@@ -66,22 +66,24 @@ final class ProtocolTests: XCTestCase {
         XCTAssertThrowsError(try Decoders.decode(request: request, payload: Data([1, 0, 2, 0])))
     }
 
-    func testANCProductModeMapping() {
-        let antiWind = DeviceStatus(
+    func testNoiseControlModeMapping() {
+        let ancWithAntiWind = DeviceStatus(
             battery: BatteryLevels(left: 80, right: 80, caseLevel: 90, reportedCount: 3),
             ancEnabled: true,
             ancModes: ANCModeTable(antiWind: 1, comfort: 0, adaptive: 0),
             transparentHearingEnabled: false
         )
-        XCTAssertEqual(antiWind.ancProductMode, .antiWind)
+        XCTAssertEqual(ancWithAntiWind.noiseControlMode, .anc)
+        XCTAssertTrue(ancWithAntiWind.antiWindEnabled)
 
-        let on = DeviceStatus(
+        let transparency = DeviceStatus(
             battery: BatteryLevels(left: 80, right: 80, caseLevel: 90, reportedCount: 3),
             ancEnabled: true,
             ancModes: ANCModeTable(antiWind: 0, comfort: 0, adaptive: 1),
             transparentHearingEnabled: true
         )
-        XCTAssertEqual(on.ancProductMode, .on)
+        XCTAssertEqual(transparency.noiseControlMode, .transparency)
+        XCTAssertFalse(transparency.antiWindEnabled)
 
         let off = DeviceStatus(
             battery: BatteryLevels(left: 80, right: 80, caseLevel: 90, reportedCount: 3),
@@ -89,7 +91,8 @@ final class ProtocolTests: XCTestCase {
             ancModes: ANCModeTable(antiWind: 1, comfort: 0, adaptive: 0),
             transparentHearingEnabled: false
         )
-        XCTAssertEqual(off.ancProductMode, .off)
+        XCTAssertEqual(off.noiseControlMode, .off)
+        XCTAssertTrue(off.antiWindEnabled)
     }
 
     func testModelIDRequiresMTW4() throws {
@@ -256,6 +259,21 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(updates.count, 1)
         XCTAssertEqual(updates[0].command, 0x1A05)
         XCTAssertEqual(updates[0].decoded.text, "on")
+
+        let mix = GaiaPDU(vendor: GaiaVendor.sennheiser, command: 0x1A83, payload: Data([0x64]))
+        let mixInterpreted = try Decoders.interpretNotification(mix)
+        guard case .updates(let mixUpdates) = mixInterpreted else {
+            return XCTFail("Expected ANC transparency mix notification to update a row")
+        }
+        XCTAssertEqual(mixUpdates.count, 1)
+        XCTAssertEqual(mixUpdates[0].command, 0x1A03)
+        XCTAssertEqual(mixUpdates[0].decoded.text, "100")
+        XCTAssertThrowsError(
+            try Decoders.decode(
+                request: CommandCatalog.ancTransparencyMixRead,
+                payload: Data([101])
+            )
+        )
     }
 
     func testEQGainNotificationDecodesFiveBands() throws {
@@ -322,24 +340,54 @@ final class ProtocolTests: XCTestCase {
         XCTAssertThrowsError(try CommandCatalog.write("ANC status", command: 0x1A04, payload: Data([0x01])))
     }
 
-    func testANCProductModeWriteSequence() throws {
-        let off = try CommandCatalog.ancProductModeWrites(.off)
-        XCTAssertEqual(off.map(\.command), [0x1A04])
-        XCTAssertEqual(off.map { Array($0.payload) }, [[0x00]])
+    func testNoiseControlWriteSequence() throws {
+        let offStatus = DeviceStatus(
+            battery: BatteryLevels(left: 80, right: 80, caseLevel: 90, reportedCount: 3),
+            ancEnabled: false,
+            ancModes: ANCModeTable(antiWind: 0, comfort: 0, adaptive: 0),
+            transparentHearingEnabled: false
+        )
+        let ancStatus = DeviceStatus(
+            battery: BatteryLevels(left: 80, right: 80, caseLevel: 90, reportedCount: 3),
+            ancEnabled: true,
+            ancModes: ANCModeTable(antiWind: 1, comfort: 0, adaptive: 0),
+            transparentHearingEnabled: false
+        )
+        let transparencyStatus = DeviceStatus(
+            battery: BatteryLevels(left: 80, right: 80, caseLevel: 90, reportedCount: 3),
+            ancEnabled: true,
+            ancModes: ANCModeTable(antiWind: 0, comfort: 0, adaptive: 0),
+            transparentHearingEnabled: true
+        )
 
-        let on = try CommandCatalog.ancProductModeWrites(.on)
-        XCTAssertEqual(on.map(\.command), [0x1A00, 0x1A04])
-        XCTAssertEqual(on.map { Array($0.payload) }, [[0x01, 0x00], [0x01]])
+        let off = try CommandCatalog.noiseControlWrites(.off, from: ancStatus)
+        XCTAssertEqual(off.map(\.command), [0x1A04, 0x1804])
+        XCTAssertEqual(off.map { Array($0.payload) }, [[0x00], [0x00]])
 
-        let antiWind = try CommandCatalog.ancProductModeWrites(.antiWind)
-        XCTAssertEqual(antiWind.map(\.command), [0x1A00, 0x1A04])
-        XCTAssertEqual(antiWind.map { Array($0.payload) }, [[0x01, 0x01], [0x01]])
+        let ancFromOff = try CommandCatalog.noiseControlWrites(.anc, from: offStatus)
+        XCTAssertEqual(ancFromOff.map(\.command), [0x1A04])
+        XCTAssertEqual(ancFromOff.map { Array($0.payload) }, [[0x01]])
 
-        let hearingOn = try CommandCatalog.transparentHearingStatusWrite(enabled: true)
-        XCTAssertEqual(hearingOn.command, 0x1804)
-        XCTAssertEqual(Array(hearingOn.payload), [0x01])
-        for write in off + on + antiWind + [hearingOn] {
+        let ancFromTransparency = try CommandCatalog.noiseControlWrites(.anc, from: transparencyStatus)
+        XCTAssertEqual(ancFromTransparency.map(\.command), [0x1804, 0x1A04])
+        XCTAssertEqual(ancFromTransparency.map { Array($0.payload) }, [[0x00], [0x01]])
+
+        let transparency = try CommandCatalog.noiseControlWrites(.transparency, from: ancStatus)
+        XCTAssertEqual(transparency.map(\.command), [0x1804])
+        XCTAssertEqual(transparency.map { Array($0.payload) }, [[0x01]])
+
+        let antiWindOn = try CommandCatalog.antiWindWrite(enabled: true)
+        XCTAssertEqual(antiWindOn.command, 0x1A00)
+        XCTAssertEqual(Array(antiWindOn.payload), [0x01, 0x01])
+
+        let antiWindOff = try CommandCatalog.antiWindWrite(enabled: false)
+        XCTAssertEqual(antiWindOff.command, 0x1A00)
+        XCTAssertEqual(Array(antiWindOff.payload), [0x01, 0x00])
+
+        for write in off + ancFromOff + ancFromTransparency + transparency + [antiWindOn, antiWindOff] {
             XCTAssertNoThrow(try CommandCatalog.assertWritable(write))
         }
+        XCTAssertTrue(CommandCatalog.staticReadsAfterGate().contains(where: { $0.command == 0x1A03 }))
+        XCTAssertFalse(CommandCatalog.ancTransparencyMixRead.writable)
     }
 }

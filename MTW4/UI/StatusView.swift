@@ -12,8 +12,7 @@ struct StatusView: View {
                 statusBanner
                 if let deviceStatus = session.deviceStatus {
                     batteryCard(deviceStatus.battery)
-                    ancCard(deviceStatus)
-                    hearingCard(deviceStatus.transparentHearingEnabled)
+                    noiseControlCard
                 } else {
                     emptyState
                 }
@@ -67,7 +66,7 @@ struct StatusView: View {
             return "MOMENTUM TW 4 was not found."
         }
         if session.isBusy {
-            return "Reading battery, ANC, and Transparent Hearing."
+            return "Reading battery and noise control."
         }
         if !session.headphonesConnected {
             return "MOMENTUM TW 4 is not connected."
@@ -89,26 +88,21 @@ struct StatusView: View {
         }
     }
 
-    private func ancCard(_ status: DeviceStatus) -> some View {
-        statusCard(title: "ANC") {
+    private var noiseControlCard: some View {
+        statusCard(title: "Noise control") {
             VStack(alignment: .leading, spacing: 8) {
-                Picker("Mode", selection: ancModeSelection) {
-                    ForEach(ANCProductMode.allCases) { mode in
+                Picker("Mode", selection: noiseControlSelection) {
+                    ForEach(NoiseControlMode.allCases) { mode in
                         Text(mode.rawValue).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
                 .allowsHitTesting(!controlsDisabled)
-                labeledValue("Status", session.displayedANCEnabled ? "On" : "Off")
-                labeledValue("Anti-wind", ancStateLabel(status.ancModes.antiWind, allowsAuto: true))
+                if session.showsAntiWindControl {
+                    Toggle("Anti-wind", isOn: antiWindSelection)
+                        .allowsHitTesting(!controlsDisabled)
+                }
             }
-        }
-    }
-
-    private func hearingCard(_ enabled: Bool) -> some View {
-        statusCard(title: "Transparent Hearing") {
-            Toggle("On", isOn: hearingSelection)
-                .allowsHitTesting(!controlsDisabled)
         }
     }
 
@@ -116,22 +110,22 @@ struct StatusView: View {
         session.isBusy || !session.isConnected
     }
 
-    private var ancModeSelection: Binding<ANCProductMode> {
+    private var noiseControlSelection: Binding<NoiseControlMode> {
         Binding(
-            get: { session.displayedANCMode },
+            get: { session.displayedNoiseControlMode },
             set: { mode in
                 guard !session.isBusy else { return }
-                Task { await session.setANCProductMode(mode) }
+                Task { await session.setNoiseControlMode(mode) }
             }
         )
     }
 
-    private var hearingSelection: Binding<Bool> {
+    private var antiWindSelection: Binding<Bool> {
         Binding(
-            get: { session.displayedHearingEnabled },
+            get: { session.displayedAntiWindEnabled },
             set: { enabled in
                 guard !session.isBusy else { return }
-                Task { await session.setTransparentHearing(enabled) }
+                Task { await session.setAntiWind(enabled) }
             }
         )
     }
@@ -164,15 +158,6 @@ struct StatusView: View {
                 .foregroundStyle(.secondary)
             Spacer()
             Text(value)
-        }
-    }
-
-    private func ancStateLabel(_ value: UInt8, allowsAuto: Bool) -> String {
-        switch value {
-        case 0: return "Off"
-        case 1: return "On"
-        case 2 where allowsAuto: return "Auto"
-        default: return "\(value)"
         }
     }
 }

@@ -12,19 +12,19 @@ final class StatusSession: ObservableObject {
     @Published var headphonesConnected = false
     @Published var headphonesFound = false
     @Published var deviceStatus: DeviceStatus?
-    @Published var pendingANCMode: ANCProductMode?
-    @Published var pendingHearingEnabled: Bool?
+    @Published var pendingNoiseControlMode: NoiseControlMode?
+    @Published var pendingAntiWindEnabled: Bool?
 
-    var displayedANCMode: ANCProductMode {
-        pendingANCMode ?? deviceStatus?.ancProductMode ?? .off
+    var displayedNoiseControlMode: NoiseControlMode {
+        pendingNoiseControlMode ?? deviceStatus?.noiseControlMode ?? .off
     }
 
-    var displayedHearingEnabled: Bool {
-        pendingHearingEnabled ?? deviceStatus?.transparentHearingEnabled ?? false
+    var displayedAntiWindEnabled: Bool {
+        pendingAntiWindEnabled ?? deviceStatus?.antiWindEnabled ?? false
     }
 
-    var displayedANCEnabled: Bool {
-        displayedANCMode != .off
+    var showsAntiWindControl: Bool {
+        displayedNoiseControlMode == .anc
     }
 
     private let transport = RFCOMMSession()
@@ -72,23 +72,23 @@ final class StatusSession: ObservableObject {
         await runPass(connectFirst: false, address: address)
     }
 
-    func setANCProductMode(_ mode: ANCProductMode) async {
-        guard let current = deviceStatus, displayedANCMode != mode else { return }
+    func setNoiseControlMode(_ mode: NoiseControlMode) async {
+        guard let current = deviceStatus, displayedNoiseControlMode != mode else { return }
         guard isConnected else { return }
         guard beginCommand() else { return }
         defer { finishWrite() }
 
-        pendingANCMode = mode
+        pendingNoiseControlMode = mode
         writeInFlight = true
-        applyOptimisticANC(mode)
+        applyOptimisticNoiseControl(mode)
         errorText = nil
         do {
-            for write in try CommandCatalog.ancProductModeWrites(mode) {
+            for write in try CommandCatalog.noiseControlWrites(mode, from: current) {
                 _ = try await transport.write(write)
             }
-            AppLog.sessionNotice("Wrote ANC \(mode.rawValue).")
+            AppLog.sessionNotice("Wrote noise control \(mode.rawValue).")
         } catch let error as ProtocolError {
-            pendingANCMode = nil
+            pendingNoiseControlMode = nil
             deviceStatus = current
             if case .errorPDU = error {
                 errorText = error.errorDescription
@@ -98,28 +98,28 @@ final class StatusSession: ObservableObject {
             }
             await failClosed(error)
         } catch {
-            pendingANCMode = nil
+            pendingNoiseControlMode = nil
             deviceStatus = current
             await failClosed(error)
         }
     }
 
-    func setTransparentHearing(_ enabled: Bool) async {
-        guard let current = deviceStatus, displayedHearingEnabled != enabled else { return }
+    func setAntiWind(_ enabled: Bool) async {
+        guard let current = deviceStatus, displayedNoiseControlMode == .anc, displayedAntiWindEnabled != enabled else { return }
         guard isConnected else { return }
         guard beginCommand() else { return }
         defer { finishWrite() }
 
-        pendingHearingEnabled = enabled
+        pendingAntiWindEnabled = enabled
         writeInFlight = true
-        updateStatus { $0.transparentHearingEnabled = enabled }
+        updateStatus { $0.ancModes.antiWind = enabled ? 1 : 0 }
         errorText = nil
         do {
-            let write = try CommandCatalog.transparentHearingStatusWrite(enabled: enabled)
+            let write = try CommandCatalog.antiWindWrite(enabled: enabled)
             _ = try await transport.write(write)
-            AppLog.sessionNotice("Wrote Transparent Hearing \(enabled ? "on" : "off").")
+            AppLog.sessionNotice("Wrote Anti-wind \(enabled ? "on" : "off").")
         } catch let error as ProtocolError {
-            pendingHearingEnabled = nil
+            pendingAntiWindEnabled = nil
             deviceStatus = current
             if case .errorPDU = error {
                 errorText = error.errorDescription
@@ -129,7 +129,7 @@ final class StatusSession: ObservableObject {
             }
             await failClosed(error)
         } catch {
-            pendingHearingEnabled = nil
+            pendingAntiWindEnabled = nil
             deviceStatus = current
             await failClosed(error)
         }
@@ -355,17 +355,17 @@ final class StatusSession: ObservableObject {
         deviceStatus = status
     }
 
-    private func applyOptimisticANC(_ mode: ANCProductMode) {
+    private func applyOptimisticNoiseControl(_ mode: NoiseControlMode) {
         updateStatus { status in
             switch mode {
             case .off:
                 status.ancEnabled = false
-            case .on:
+                status.transparentHearingEnabled = false
+            case .anc:
                 status.ancEnabled = true
-                status.ancModes.antiWind = 0
-            case .antiWind:
-                status.ancEnabled = true
-                status.ancModes.antiWind = 1
+                status.transparentHearingEnabled = false
+            case .transparency:
+                status.transparentHearingEnabled = true
             }
         }
     }
@@ -385,8 +385,8 @@ final class StatusSession: ObservableObject {
 
     private func finishWrite() {
         applyHeldNotifications()
-        pendingANCMode = nil
-        pendingHearingEnabled = nil
+        pendingNoiseControlMode = nil
+        pendingAntiWindEnabled = nil
         endCommand()
     }
 
@@ -441,8 +441,8 @@ final class StatusSession: ObservableObject {
         isBusy = false
         commandLocked = false
         writeInFlight = false
-        pendingANCMode = nil
-        pendingHearingEnabled = nil
+        pendingNoiseControlMode = nil
+        pendingAntiWindEnabled = nil
         heldBattery = nil
         heldANCEnabled = nil
         heldANCModes = nil

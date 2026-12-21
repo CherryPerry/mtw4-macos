@@ -1,6 +1,6 @@
 # MTW4Core
 
-Shared macOS library for MOMENTUM TW 4. Owns GAIA v3 framing, the GET catalog, payload decoders, structured status models, paired-device listing, Bluetooth connect/disconnect monitoring, and RFCOMM.
+Shared macOS library for MOMENTUM TW 4. Owns GAIA v3 framing, the GET catalog, payload decoders, structured status models, paired-device listing, Bluetooth connect/disconnect monitoring, RFCOMM, and the shared GAIA session.
 
 Apps import `MTW4Core`. Keep protocol and transport code in this module.
 
@@ -15,7 +15,8 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 ## Layout
 
 - `Protocol/` — PDU, framing, catalog, decoders, errors
-- `Transport/` — `RFCOMMSession`, `PairedDevices`, `BluetoothLinkMonitor`, `AppLog`
+- `Transport/` — `GaiaTransport`, `RFCOMMSession`, `GaiaCommandSlot`, `PairedDevices`, `BluetoothLinkMonitor`, `AppLog`
+- `Session/` — `GaiaSession` identity gate, notification register, one-command lock, fail-closed
 - `Models/` — `BatteryLevels`, `ANCModeTable`, `DeviceStatus`
 
 ## Behavior
@@ -25,6 +26,9 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 - `CommandCatalog.registerNotifications` takes a caller-supplied feature list and builds one `0x0007` request per feature. Debug uses `NotificationFeature.debugCatalog`. The main app uses `NotificationFeature.statusSubset`.
 - `CommandCatalog.noiseControlWrites` returns the Off / ANC / Transparency SET sequence for the current `DeviceStatus`. `CommandCatalog.antiWindWrite` returns the ANC-only Anti-wind SET.
 - Unexpected frames, vendors, and payloads fail closed. Unsolicited PDUs fail closed unless the caller handles notifications.
+- Each RFCOMM send owns a generation. Success, timeout, disconnect, write failure, and invalid frames clear that generation and its timer. Invalid frames close the channel and call `onClosed`.
+- `GaiaTransport` is the session seam. Production uses `RFCOMMSession`. Tests use an in-memory headset.
+- `GaiaSession` opens RFCOMM, runs `CommandCatalog.identityReads`, applies the firmware gate, registers a caller-supplied feature list, and runs one GET or SET at a time. Disconnect increments the session generation so in-flight work cannot publish into a later session.
 - Identity gate: model ID contains `MTW4`, firmware `>= 5.13.1`.
 - Public types used by the apps stay `public`.
 - `PairedDevices.connectedTW4` returns a TW 4 from the connected-device list.
@@ -36,6 +40,7 @@ When a live GET disagrees with a note, update the protocol doc and the decoder t
 ## Status reads used by MTW4
 
 `CommandCatalog.statusReads`: battery, ANC status, ANC modes, Transparent Hearing status. Debug catalog also reads ANC transparency mix `0x1A03`.
+`DeviceStatus.applyingNotification` maps battery, ANC, ANC mode, and Transparent Hearing notifications onto the next status. `DeviceStatus.applying(noiseControl:)` and `applying(antiWind:)` apply optimistic Off / ANC / Transparency and Anti-wind.
 
 Main-app writes: `CommandCatalog.noiseControlWrites` and `CommandCatalog.antiWindWrite`.
 

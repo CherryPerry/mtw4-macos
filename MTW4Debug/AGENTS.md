@@ -5,7 +5,7 @@ Protocol debug app. Full catalog inspector: decoded property table, raw hex, TX/
 ## Owns
 
 - `MTW4DebugApp.swift` — app entry
-- `Session/DeviceSession.swift` — identity gate, catalog walk, logging
+- `Session/DeviceSession.swift` — catalog walk, property table, logging
 - `UI/ContentView.swift` — device picker, table, logs
 - `Info.plist`, `MTW4Debug.entitlements`
 - Shared `../AppIcon.icon` — Tahoe / current macOS Icon Composer source
@@ -16,12 +16,11 @@ Import protocol, transport, and decoders from `MTW4Core`. Keep catalog and frami
 ## Read path
 
 1. List paired devices and prefer a connected TW 4.
-2. Open RFCOMM through `RFCOMMSession`.
-3. Run `CommandCatalog.identityReads` and apply the firmware gate.
-4. Register notifications with `CommandCatalog.registerNotifications(NotificationFeature.debugCatalog)`.
-5. Walk `CommandCatalog.staticReadsAfterGate()`, including feature-page, paired-device, and Auracast follow-up reads.
-6. Show each decoded value and raw payload. Keep the session open and apply later notifications to matching rows.
-7. Discrete writable rows show a human-readable Write dropdown. Selecting a value sends that SET immediately.
+2. Open `GaiaSession`, which runs the identity gate and registers `NotificationFeature.debugCatalog`.
+3. Walk `CommandCatalog.staticReadsAfterGate()`, including feature-page, paired-device, and Auracast follow-up reads.
+4. Show each decoded value and raw payload. Keep the session open and apply later notifications to matching rows.
+5. Discrete writable rows show a human-readable Write dropdown. Selecting a value sends that SET immediately. Match the dropdown from the response payload, not the decoded label.
+6. Close the session when RFCOMM reports closed.
 
 ## Behavior
 

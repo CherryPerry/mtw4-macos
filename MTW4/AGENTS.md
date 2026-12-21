@@ -5,7 +5,7 @@ Main macOS menu-bar app. Shows battery levels and exclusive Off / ANC / Transpar
 ## Owns
 
 - `MTW4App.swift` — app entry, `MenuBarExtra`, and the status `Window`
-- `Session/StatusSession.swift` — connect, identity gate, status reads
+- `Session/StatusSession.swift` — link follow, `DeviceStatus`, noise-control writes
 - `UI/StatusMenu.swift` — menu-bar menu
 - `UI/StatusView.swift` — status window UI
 - `Info.plist`, `MTW4.entitlements`
@@ -28,11 +28,10 @@ Import protocol, transport, and models from `MTW4Core`. Keep this target limited
 1. Watch Bluetooth devices through `BluetoothLinkMonitor` and discover MOMENTUM TW 4 automatically. Do not show a device picker, Connect button, or Disconnect button.
 2. Open RFCOMM and read status only when `PairedDevices` reports the TW 4 connected. That includes a live Bluetooth audio link even if IOBluetooth `isConnected()` is false. Leave a paired but idle headset alone.
 3. If the earbuds disconnect, show that in the UI and wait for a system connect callback. When the link comes back, open RFCOMM and read status.
-4. Run `CommandCatalog.identityReads` and apply the firmware gate.
-5. Register notifications with `CommandCatalog.registerNotifications(NotificationFeature.statusSubset)`.
-6. Read `CommandCatalog.statusReads` and publish `DeviceStatus`.
-7. Keep the session open and apply battery, ANC, ANC mode, and Transparent Hearing notifications to `DeviceStatus`.
-8. On a system disconnect callback, close the session and show the earbuds as not connected.
+4. Open `GaiaSession` for identity, firmware gate, and `NotificationFeature.statusSubset`.
+5. Read `CommandCatalog.statusReads` and publish `DeviceStatus`.
+6. Keep the session open and apply battery, ANC, ANC mode, and Transparent Hearing notifications through `DeviceStatus.applyingNotification`.
+7. On a system disconnect callback, close the session and show the earbuds as not connected.
 
 Displayed fields:
 
@@ -48,10 +47,11 @@ Controls:
 ## Behavior
 
 - Send catalogued GET, status-subset register, and the displayed noise-control / Anti-wind SET requests only.
-- Send one GET, register, or SET at a time. Disable Refresh and the noise-control controls while a command is in flight.
+- Drive the UI from one phase: idle, opening, live, writing, retry. Disable Refresh and the noise-control controls while a command is in flight.
+- Check the `GaiaSession` generation after every headset await, including SET. Ignore writes that resume after teardown.
 - After a SET, wait for a notification to update the displayed value. Refresh remains the fallback.
 - Keep Refresh for a manual status re-read while the session is open.
-- Fail closed on protocol or transport errors: disconnect, clear status, show the error, then retry only while the TW 4 Classic link is still connected.
+- Fail closed on protocol or transport errors: disconnect, clear status, show the error, then retry only while the TW 4 Classic link is still connected. Do not retry firmware-too-old or a non-TW4 model.
 - On a SET error PDU, show the error and keep the session if the channel is still up.
 - Session and transport diagnostics go through `AppLog` to the system log tree. Do not add a packet log pane to this app.
 - Handle displayed notification PDUs. Ignore unknown or undisplayed notifications and keep the session. Non-notification unsolicited PDUs stop the session.

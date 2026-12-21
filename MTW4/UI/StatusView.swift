@@ -38,7 +38,7 @@ struct StatusView: View {
         statusCard(title: "Headphones") {
             labeledValue("Device", session.headphoneName ?? "Not found")
             labeledValue("Link", session.headphonesConnected ? "Connected" : (session.headphonesFound ? "Not connected" : "Not found"))
-            labeledValue("Session", session.isConnected ? "Open" : (session.isBusy ? "Opening" : "Closed"))
+            labeledValue("Session", sessionPhaseLabel)
         }
     }
 
@@ -65,7 +65,7 @@ struct StatusView: View {
         if !session.headphonesFound {
             return "MOMENTUM TW 4 was not found."
         }
-        if session.isBusy {
+        if session.phase == .opening || session.phase == .writing {
             return "Reading battery and noise control."
         }
         if !session.headphonesConnected {
@@ -150,6 +150,19 @@ struct StatusView: View {
                 .font(.title2.monospacedDigit())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var sessionPhaseLabel: String {
+        switch session.phase {
+        case .live, .writing:
+            return "Open"
+        case .opening:
+            return session.deviceStatus == nil ? "Opening" : "Open"
+        case .retry:
+            return "Retrying"
+        case .idle:
+            return "Closed"
+        }
     }
 
     private func labeledValue(_ title: String, _ value: String) -> some View {

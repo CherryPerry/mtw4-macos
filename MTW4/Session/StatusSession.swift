@@ -2,55 +2,56 @@ import Combine
 import Foundation
 import MTW4Core
 
+enum StatusSessionPhase: Equatable {
+    case idle
+    case opening
+    case live
+    case writing
+    case retry
+}
+
 @MainActor
 final class StatusSession: ObservableObject {
     @Published var headphoneName: String?
     @Published var status = "Looking for MOMENTUM TW 4."
     @Published var errorText: String?
-    @Published var isBusy = false
-    @Published var isConnected = false
+    @Published var phase: StatusSessionPhase = .idle
     @Published var headphonesConnected = false
     @Published var headphonesFound = false
     @Published var deviceStatus: DeviceStatus?
-    @Published var pendingNoiseControlMode: NoiseControlMode?
-    @Published var pendingAntiWindEnabled: Bool?
+
+    var isBusy: Bool { phase == .opening || phase == .writing }
+    var isConnected: Bool {
+        phase == .live || phase == .writing || (phase == .opening && deviceStatus != nil)
+    }
 
     var displayedNoiseControlMode: NoiseControlMode {
-        pendingNoiseControlMode ?? deviceStatus?.noiseControlMode ?? .off
+        deviceStatus?.noiseControlMode ?? .off
     }
 
     var displayedAntiWindEnabled: Bool {
-        pendingAntiWindEnabled ?? deviceStatus?.antiWindEnabled ?? false
+        deviceStatus?.antiWindEnabled ?? false
     }
 
     var showsAntiWindControl: Bool {
         displayedNoiseControlMode == .anc
     }
 
-    private let transport = RFCOMMSession()
+    private let gaia: GaiaSession
     private let monitor = BluetoothLinkMonitor()
     private var address: String?
     private var lastHeadphonesConnected = false
-    private var connectQueued = false
     private var retryTask: Task<Void, Never>?
-    private var sessionID = 0
-    private var commandLocked = false
-    private var writeInFlight = false
-    private var heldBattery: BatteryLevels?
-    private var heldANCEnabled: Bool?
-    private var heldANCModes: ANCModeTable?
-    private var heldHearingEnabled: Bool?
+    private var heldNotifications: [GaiaPDU] = []
+    private var writeGeneration: UInt64?
 
-    init() {
-        transport.onUnsolicited = { [weak self] pdu in
-            Task { @MainActor in
-                await self?.handleUnsolicited(pdu)
-            }
+    init(transport: any GaiaTransport = RFCOMMSession()) {
+        gaia = GaiaSession(transport: transport)
+        gaia.onNotification = { [weak self] pdu in
+            self?.handleNotification(pdu)
         }
-        transport.onClosed = { [weak self] in
-            Task { @MainActor in
-                self?.handleTransportClosed()
-            }
+        gaia.onClosed = { [weak self] error in
+            self?.handleSessionClosed(error)
         }
         monitor.onDevicesChanged = { [weak self] devices in
             if Thread.isMainThread {
@@ -68,80 +69,40 @@ final class StatusSession: ObservableObject {
     }
 
     func refresh() async {
-        guard isConnected else { return }
-        await runPass(connectFirst: false, address: address)
+        guard phase == .live else { return }
+        await readStatus(connectFirst: false)
     }
 
     func setNoiseControlMode(_ mode: NoiseControlMode) async {
         guard let current = deviceStatus, displayedNoiseControlMode != mode else { return }
-        guard isConnected else { return }
-        guard beginCommand() else { return }
-        defer { finishWrite() }
-
-        pendingNoiseControlMode = mode
-        writeInFlight = true
-        applyOptimisticNoiseControl(mode)
-        errorText = nil
-        do {
-            for write in try CommandCatalog.noiseControlWrites(mode, from: current) {
-                _ = try await transport.write(write)
+        guard phase == .live else { return }
+        await write(from: current) {
+            self.deviceStatus = current.applying(noiseControl: mode)
+            for request in try CommandCatalog.noiseControlWrites(mode, from: current) {
+                _ = try await self.gaia.write(request)
             }
             AppLog.sessionNotice("Wrote noise control \(mode.rawValue).")
-        } catch let error as ProtocolError {
-            pendingNoiseControlMode = nil
-            deviceStatus = current
-            if case .errorPDU = error {
-                errorText = error.errorDescription
-                status = "Write failed."
-                AppLog.sessionError(error.errorDescription ?? "Write failed.")
-                return
-            }
-            await failClosed(error)
-        } catch {
-            pendingNoiseControlMode = nil
-            deviceStatus = current
-            await failClosed(error)
         }
     }
 
     func setAntiWind(_ enabled: Bool) async {
         guard let current = deviceStatus, displayedNoiseControlMode == .anc, displayedAntiWindEnabled != enabled else { return }
-        guard isConnected else { return }
-        guard beginCommand() else { return }
-        defer { finishWrite() }
-
-        pendingAntiWindEnabled = enabled
-        writeInFlight = true
-        updateStatus { $0.ancModes.antiWind = enabled ? 1 : 0 }
-        errorText = nil
-        do {
-            let write = try CommandCatalog.antiWindWrite(enabled: enabled)
-            _ = try await transport.write(write)
+        guard phase == .live else { return }
+        await write(from: current) {
+            self.deviceStatus = current.applying(antiWind: enabled)
+            let request = try CommandCatalog.antiWindWrite(enabled: enabled)
+            _ = try await self.gaia.write(request)
             AppLog.sessionNotice("Wrote Anti-wind \(enabled ? "on" : "off").")
-        } catch let error as ProtocolError {
-            pendingAntiWindEnabled = nil
-            deviceStatus = current
-            if case .errorPDU = error {
-                errorText = error.errorDescription
-                status = "Write failed."
-                AppLog.sessionError(error.errorDescription ?? "Write failed.")
-                return
-            }
-            await failClosed(error)
-        } catch {
-            pendingAntiWindEnabled = nil
-            deviceStatus = current
-            await failClosed(error)
         }
     }
 
     private func connect() async {
-        defer { connectQueued = false }
         guard let address else {
             status = "MOMENTUM TW 4 was not found."
+            phase = .idle
             return
         }
-        await runPass(connectFirst: true, address: address)
+        await readStatus(connectFirst: true, address: address)
     }
 
     private func applyDevices(_ devices: [PairedBluetoothDevice]) {
@@ -166,6 +127,7 @@ final class StatusSession: ObservableObject {
             }
             deviceStatus = nil
             errorText = nil
+            phase = .idle
             status = "MOMENTUM TW 4 was not found."
             AppLog.sessionNotice("No MOMENTUM TW 4 in the Bluetooth device list.")
             return
@@ -178,6 +140,7 @@ final class StatusSession: ObservableObject {
             }
             deviceStatus = nil
             errorText = nil
+            phase = .idle
             status = "\(discovered.name) disconnected."
             AppLog.sessionNotice("\(discovered.name) disconnected.")
             return
@@ -192,42 +155,23 @@ final class StatusSession: ObservableObject {
             return
         }
 
+        phase = .idle
         status = "\(discovered.name) is not connected."
     }
 
     private func queueAutoConnect(named name: String) {
         guard headphonesConnected else { return }
-        guard !connectQueued, !isBusy, !isConnected else { return }
+        guard phase == .idle || phase == .retry else { return }
         cancelRetry()
-        connectQueued = true
+        phase = .opening
         status = "\(name) found. Opening session…"
         AppLog.sessionNotice("Opening session for \(name) address=\(address ?? "").")
         Task { await connect() }
     }
 
-    private func handleTransportClosed() {
-        guard isConnected || isBusy else { return }
-        isConnected = false
-        deviceStatus = nil
-        let latest = PairedDevices.list()
-        let stillConnected = PairedDevices.preferredTW4(in: latest)?.isConnected ?? false
-        if stillConnected {
-            Task { await failClosed(ProtocolError.transport("RFCOMM channel closed.")) }
-        } else {
-            applyDevices(latest)
-        }
-    }
-
-    private func runPass(connectFirst: Bool, address: String?) async {
-        guard beginCommand() else { return }
-        sessionID += 1
-        let currentSession = sessionID
+    private func readStatus(connectFirst: Bool, address: String? = nil) async {
+        phase = .opening
         errorText = nil
-        defer {
-            if currentSession == sessionID {
-                endCommand()
-            }
-        }
 
         do {
             if connectFirst {
@@ -235,195 +179,162 @@ final class StatusSession: ObservableObject {
                     throw ProtocolError.transport("MOMENTUM TW 4 was not found.")
                 }
                 status = "Opening RFCOMM…"
-                try await transport.connect(address: address)
-                guard currentSession == sessionID else { return }
-                isConnected = true
+                try await gaia.open(address: address, notificationFeatures: NotificationFeature.statusSubset)
                 headphonesConnected = true
-            }
-
-            status = "Reading identity…"
-            for request in CommandCatalog.identityReads {
-                let pdu = try await transport.request(request)
-                _ = try Decoders.decode(request: request, payload: pdu.payload)
-                if request.command == 0x1201 {
-                    let version = try Decoders.decodeFirmware(pdu.payload, request: request)
-                    if version < FirmwareVersion.minimumSupported {
-                        throw ProtocolError.firmwareTooOld(version)
-                    }
-                }
-            }
-
-            status = "Registering notifications…"
-            for request in CommandCatalog.registerNotifications(NotificationFeature.statusSubset) {
-                _ = try await transport.request(request)
+            } else {
+                status = "Reading status…"
             }
 
             status = "Reading status…"
-            let batteryPDU = try await transport.request(CommandCatalog.batteryRead)
-            let battery = try Decoders.decodeBatteryLevels(batteryPDU.payload, request: CommandCatalog.batteryRead)
+            var battery: BatteryLevels?
+            var ancEnabled: Bool?
+            var ancModes: ANCModeTable?
+            var hearingEnabled: Bool?
+            for request in CommandCatalog.statusReads {
+                let pdu = try await gaia.request(request)
+                switch request.command {
+                case 0x0603:
+                    battery = try Decoders.decodeBatteryLevels(pdu.payload, request: request)
+                case 0x1A05:
+                    ancEnabled = try Decoders.decodeANCEnabled(pdu.payload, request: request)
+                case 0x1A01:
+                    ancModes = try Decoders.decodeANCModes(pdu.payload, request: request)
+                case 0x1805:
+                    hearingEnabled = try Decoders.decodeTransparentHearingEnabled(pdu.payload, request: request)
+                default:
+                    break
+                }
+            }
 
-            let ancStatusPDU = try await transport.request(CommandCatalog.ancStatusRead)
-            let ancEnabled = try Decoders.decodeANCEnabled(ancStatusPDU.payload, request: CommandCatalog.ancStatusRead)
-
-            let ancModesPDU = try await transport.request(CommandCatalog.ancModesRead)
-            let ancModes = try Decoders.decodeANCModes(ancModesPDU.payload, request: CommandCatalog.ancModesRead)
-
-            let hearingPDU = try await transport.request(CommandCatalog.transparentHearingStatusRead)
-            let hearingEnabled = try Decoders.decodeTransparentHearingEnabled(
-                hearingPDU.payload,
-                request: CommandCatalog.transparentHearingStatusRead
-            )
-
-            guard currentSession == sessionID else { return }
+            guard let battery, let ancEnabled, let ancModes, let hearingEnabled else {
+                throw ProtocolError.transport("Status read was incomplete.")
+            }
             deviceStatus = DeviceStatus(
                 battery: battery,
                 ancEnabled: ancEnabled,
                 ancModes: ancModes,
                 transparentHearingEnabled: hearingEnabled
             )
+            phase = .live
             status = "Connected."
             AppLog.sessionNotice("Status read complete.")
         } catch {
-            guard currentSession == sessionID else { return }
+            if (error as? ProtocolError) == .transport("Session was replaced.") {
+                return
+            }
+            if phase == .idle {
+                return
+            }
             await failClosed(error)
         }
     }
 
-    private func handleUnsolicited(_ pdu: GaiaPDU) async {
-        guard isConnected || isBusy else { return }
-        if pdu.packetType == .notification {
-            await handleNotification(pdu)
-            return
+    private func write(from current: DeviceStatus, _ work: () async throws -> Void) async {
+        phase = .writing
+        writeGeneration = gaia.generation
+        heldNotifications = []
+        errorText = nil
+        do {
+            try await work()
+            guard writeGeneration == gaia.generation else { return }
+            applyHeldNotifications()
+            phase = .live
+            writeGeneration = nil
+        } catch let error as ProtocolError {
+            guard writeGeneration == gaia.generation else { return }
+            deviceStatus = current
+            heldNotifications = []
+            writeGeneration = nil
+            if case .errorPDU = error {
+                errorText = error.errorDescription
+                status = "Write failed."
+                phase = .live
+                AppLog.sessionError(error.errorDescription ?? "Write failed.")
+                return
+            }
+            await failClosed(error)
+        } catch {
+            guard writeGeneration == gaia.generation else { return }
+            deviceStatus = current
+            heldNotifications = []
+            writeGeneration = nil
+            await failClosed(error)
         }
-        await failClosed(
-            ProtocolError.invalidFrame(
-                String(format: "Unsolicited PDU vendor 0x%04X command 0x%04X payload %@", pdu.vendor, pdu.command, Hex.string(pdu.payload))
-            )
-        )
     }
 
-    private func handleNotification(_ pdu: GaiaPDU) async {
+    private func handleNotification(_ pdu: GaiaPDU) {
         AppLog.sessionNotice(
             String(format: "Notification 0x%04X:0x%04X [%@]", pdu.vendor, pdu.command, Hex.string(pdu.payload))
         )
+        if phase == .writing {
+            heldNotifications.append(pdu)
+            return
+        }
+        apply(pdu)
+    }
+
+    private func applyHeldNotifications() {
+        for pdu in heldNotifications {
+            apply(pdu)
+        }
+        heldNotifications = []
+    }
+
+    private func apply(_ pdu: GaiaPDU) {
+        guard let current = deviceStatus else { return }
         do {
-            switch (pdu.vendor, pdu.command) {
-            case (GaiaVendor.sennheiser, 0x0683):
-                let battery = try Decoders.decodeBatteryLevels(pdu.payload, request: CommandCatalog.batteryRead)
-                if writeInFlight {
-                    heldBattery = battery
-                } else {
-                    updateStatus { $0.battery = battery }
-                }
-            case (GaiaVendor.sennheiser, 0x1A85):
-                let enabled = try Decoders.decodeANCEnabled(pdu.payload, request: CommandCatalog.ancStatusRead)
-                if writeInFlight {
-                    heldANCEnabled = enabled
-                } else {
-                    updateStatus { $0.ancEnabled = enabled }
-                }
-            case (GaiaVendor.sennheiser, 0x1A81):
-                let modes = try Decoders.decodeANCModes(pdu.payload, request: CommandCatalog.ancModesRead)
-                if writeInFlight {
-                    heldANCModes = modes
-                } else {
-                    updateStatus { $0.ancModes = modes }
-                }
-            case (GaiaVendor.sennheiser, 0x1885):
-                let enabled = try Decoders.decodeTransparentHearingEnabled(
-                    pdu.payload,
-                    request: CommandCatalog.transparentHearingStatusRead
-                )
-                if writeInFlight {
-                    heldHearingEnabled = enabled
-                } else {
-                    updateStatus { $0.transparentHearingEnabled = enabled }
-                }
-            default:
+            if let next = try current.applyingNotification(pdu) {
+                deviceStatus = next
+            } else {
                 AppLog.sessionNotice(
                     String(format: "Ignored notification 0x%04X:0x%04X [%@]", pdu.vendor, pdu.command, Hex.string(pdu.payload))
                 )
             }
         } catch {
-            await failClosed(error)
+            Task { await failClosed(error) }
         }
     }
 
-    private func updateStatus(_ mutate: (inout DeviceStatus) -> Void) {
-        guard var status = deviceStatus else { return }
-        mutate(&status)
-        deviceStatus = status
-    }
-
-    private func applyOptimisticNoiseControl(_ mode: NoiseControlMode) {
-        updateStatus { status in
-            switch mode {
-            case .off:
-                status.ancEnabled = false
-                status.transparentHearingEnabled = false
-            case .anc:
-                status.ancEnabled = true
-                status.transparentHearingEnabled = false
-            case .transparency:
-                status.transparentHearingEnabled = true
-            }
-        }
-    }
-
-    private func beginCommand() -> Bool {
-        guard !commandLocked, !isBusy else { return false }
-        commandLocked = true
-        isBusy = true
-        return true
-    }
-
-    private func endCommand() {
-        commandLocked = false
-        isBusy = false
-        writeInFlight = false
-    }
-
-    private func finishWrite() {
-        applyHeldNotifications()
-        pendingNoiseControlMode = nil
-        pendingAntiWindEnabled = nil
-        endCommand()
-    }
-
-    private func applyHeldNotifications() {
-        if let heldBattery {
-            updateStatus { $0.battery = heldBattery }
-        }
-        if let heldANCEnabled {
-            updateStatus { $0.ancEnabled = heldANCEnabled }
-        }
-        if let heldANCModes {
-            updateStatus { $0.ancModes = heldANCModes }
-        }
-        if let heldHearingEnabled {
-            updateStatus { $0.transparentHearingEnabled = heldHearingEnabled }
-        }
-        heldBattery = nil
-        heldANCEnabled = nil
-        heldANCModes = nil
-        heldHearingEnabled = nil
+    private func handleSessionClosed(_ error: Error) {
+        guard phase != .idle else { return }
+        Task { await failClosed(error) }
     }
 
     private func failClosed(_ error: Error) async {
+        let permanent: Bool
+        if let protocolError = error as? ProtocolError {
+            switch protocolError {
+            case .firmwareTooOld, .notTW4:
+                permanent = true
+            default:
+                permanent = false
+            }
+        } else {
+            permanent = false
+        }
+
         tearDownSession()
         deviceStatus = nil
         errorText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         status = "Connection stopped."
         AppLog.sessionError(errorText ?? "Connection stopped.")
+        if permanent {
+            phase = .idle
+            return
+        }
         scheduleRetry()
     }
 
     private func scheduleRetry() {
         cancelRetry()
-        guard headphonesFound else { return }
+        guard headphonesFound else {
+            phase = .idle
+            return
+        }
+        phase = .retry
         retryTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled, !isConnected, !isBusy, headphonesConnected else { return }
+            guard !Task.isCancelled, phase == .retry, headphonesConnected else { return }
             AppLog.sessionNotice("Retrying session after failure.")
             queueAutoConnect(named: headphoneName ?? "MOMENTUM TW 4")
         }
@@ -435,17 +346,11 @@ final class StatusSession: ObservableObject {
     }
 
     private func tearDownSession() {
-        sessionID += 1
-        transport.disconnect()
-        isConnected = false
-        isBusy = false
-        commandLocked = false
-        writeInFlight = false
-        pendingNoiseControlMode = nil
-        pendingAntiWindEnabled = nil
-        heldBattery = nil
-        heldANCEnabled = nil
-        heldANCModes = nil
-        heldHearingEnabled = nil
+        gaia.disconnect()
+        heldNotifications = []
+        writeGeneration = nil
+        if phase != .retry {
+            phase = .idle
+        }
     }
 }

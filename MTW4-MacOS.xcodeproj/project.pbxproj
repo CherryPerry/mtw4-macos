@@ -22,6 +22,8 @@
 		C10000000000000000000082 /* GaiaCommandSlot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000083 /* GaiaCommandSlot.swift */; };
 		C10000000000000000000084 /* MemoryHeadset.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000085 /* MemoryHeadset.swift */; };
 		C10000000000000000000086 /* TransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000087 /* TransportTests.swift */; };
+		C10000000000000000000088 /* GaiaSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000089 /* GaiaSession.swift */; };
+		C1000000000000000000008A /* SessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1000000000000000000008B /* SessionTests.swift */; };
 		C10000000000000000000013 /* IOBluetooth.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C10000000000000000000014 /* IOBluetooth.framework */; };
 		C10000000000000000000015 /* MTW4App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000016 /* MTW4App.swift */; };
 		C10000000000000000000017 /* StatusSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000018 /* StatusSession.swift */; };
@@ -86,6 +88,8 @@
 		C10000000000000000000083 /* GaiaCommandSlot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GaiaCommandSlot.swift; sourceTree = "<group>"; };
 		C10000000000000000000085 /* MemoryHeadset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryHeadset.swift; sourceTree = "<group>"; };
 		C10000000000000000000087 /* TransportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransportTests.swift; sourceTree = "<group>"; };
+		C10000000000000000000089 /* GaiaSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GaiaSession.swift; sourceTree = "<group>"; };
+		C1000000000000000000008B /* SessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionTests.swift; sourceTree = "<group>"; };
 		C10000000000000000000014 /* IOBluetooth.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOBluetooth.framework; path = System/Library/Frameworks/IOBluetooth.framework; sourceTree = SDKROOT; };
 		C10000000000000000000016 /* MTW4App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MTW4App.swift; sourceTree = "<group>"; };
 		C10000000000000000000018 /* StatusSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusSession.swift; sourceTree = "<group>"; };
@@ -190,6 +194,7 @@
 				C10000000000000000000040 /* Protocol */,
 				C10000000000000000000041 /* Transport */,
 				C10000000000000000000042 /* Models */,
+				C1000000000000000000008C /* Session */,
 			);
 			path = MTW4Core;
 			sourceTree = "<group>";
@@ -226,6 +231,14 @@
 				C1000000000000000000000E /* DeviceStatus.swift */,
 			);
 			path = Models;
+			sourceTree = "<group>";
+		};
+		C1000000000000000000008C /* Session */ = {
+			isa = PBXGroup;
+			children = (
+				C10000000000000000000089 /* GaiaSession.swift */,
+			);
+			path = Session;
 			sourceTree = "<group>";
 		};
 		C1000000000000000000003B /* MTW4 */ = {
@@ -293,6 +306,7 @@
 				C10000000000000000000027 /* ProtocolTests.swift */,
 				C10000000000000000000085 /* MemoryHeadset.swift */,
 				C10000000000000000000087 /* TransportTests.swift */,
+				C1000000000000000000008B /* SessionTests.swift */,
 			);
 			path = MTW4CoreTests;
 			sourceTree = "<group>";
@@ -499,6 +513,7 @@
 				C10000000000000000000011 /* PairedDevices.swift in Sources */,
 				C10000000000000000000061 /* BluetoothLinkMonitor.swift in Sources */,
 				C10000000000000000000063 /* AppLog.swift in Sources */,
+				C10000000000000000000088 /* GaiaSession.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -531,6 +546,7 @@
 				C10000000000000000000026 /* ProtocolTests.swift in Sources */,
 				C10000000000000000000084 /* MemoryHeadset.swift in Sources */,
 				C10000000000000000000086 /* TransportTests.swift in Sources */,
+				C1000000000000000000008A /* SessionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

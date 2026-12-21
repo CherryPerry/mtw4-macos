@@ -425,4 +425,28 @@ final class ProtocolTests: XCTestCase {
         XCTAssertTrue(CommandCatalog.staticReadsAfterGate().contains(where: { $0.command == 0x1A03 }))
         XCTAssertFalse(CommandCatalog.ancTransparencyMixRead.writable)
     }
+
+    func testSelectedWriteIDUsesResponsePayload() {
+        XCTAssertEqual(
+            CommandCatalog.selectedWriteID(for: CommandCatalog.ancStatusRead, payload: Data([0x01])),
+            "on"
+        )
+        XCTAssertEqual(
+            CommandCatalog.selectedWriteID(
+                for: CommandCatalog.ancModesRead,
+                payload: Data([0x01, 0x01, 0x02, 0x00, 0x03, 0x00])
+            ),
+            "anti-wind-on"
+        )
+        let audioMode = CommandCatalog.read("Audio mode", command: 0x0804, writable: true, writeCommand: 0x0803)
+        XCTAssertEqual(
+            CommandCatalog.selectedWriteID(for: audioMode, payload: Data([0x00, 0x01])),
+            "user-eq"
+        )
+        let bass = CommandCatalog.read("Bass boost", command: 0x1009, writable: true, writeCommand: 0x1008)
+        XCTAssertEqual(
+            CommandCatalog.selectedWriteID(for: bass, payload: Data([0x01])),
+            "bass-boost"
+        )
+    }
 }

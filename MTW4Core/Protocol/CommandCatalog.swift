@@ -475,26 +475,25 @@ public enum CommandCatalog {
         }
     }
 
-    public static func selectedWriteID(for request: ReadRequest, decodedText: String) -> String? {
+    public static func selectedWriteID(for request: ReadRequest, payload: Data) -> String? {
         let choices = discreteWriteChoices(for: request)
         guard !choices.isEmpty else { return nil }
         switch (request.vendor, request.command) {
         case (GaiaVendor.sennheiser, 0x1A01):
-            if decodedText.contains("anti-wind 1") { return "anti-wind-on" }
-            if decodedText.contains("anti-wind 0") { return "anti-wind-off" }
-            return nil
+            guard payload.count >= 2 else { return nil }
+            return payload[payload.startIndex + 1] > 0 ? "anti-wind-on" : "anti-wind-off"
         case (GaiaVendor.sennheiser, 0x0804):
-            if decodedText.hasPrefix("Off") { return "off" }
-            if decodedText.hasPrefix("User EQ") { return "user-eq" }
-            if decodedText.hasPrefix("Speech") { return "speech" }
-            if decodedText.hasPrefix("Personalized sound") { return "personalized" }
-            return nil
+            guard payload.count >= 2 else { return nil }
+            let mode = UInt16(payload[payload.startIndex]) << 8 | UInt16(payload[payload.startIndex + 1])
+            return choices.first { $0.payload == Data([0x00, UInt8(mode)]) }?.id
         case (GaiaVendor.sennheiser, 0x1009):
-            if decodedText.contains("bass boost") || decodedText.hasPrefix("0x01") { return "bass-boost" }
-            if decodedText.hasPrefix("0x00") { return "off" }
+            guard let value = payload.first else { return nil }
+            if value == 1 { return "bass-boost" }
+            if value == 0 { return "off" }
             return nil
         default:
-            return choices.first { $0.label == decodedText }?.id
+            guard let value = payload.first else { return nil }
+            return choices.first { $0.payload == Data([value]) }?.id
         }
     }
 

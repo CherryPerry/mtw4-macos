@@ -12,6 +12,7 @@ struct PropertyRow: Identifiable, Equatable {
     var vendor: UInt16
     var getCommand: UInt16
     var payload: Data
+    var responsePayload: Data
     var writeChoices: [WriteChoice]
     var selectedWriteID: String
 }
@@ -240,8 +241,9 @@ final class DeviceSession: ObservableObject {
                 vendor: request.vendor,
                 getCommand: request.command,
                 payload: request.payload,
+                responsePayload: payload,
                 writeChoices: choices,
-                selectedWriteID: CommandCatalog.selectedWriteID(for: request, decodedText: decoded.text) ?? ""
+                selectedWriteID: CommandCatalog.selectedWriteID(for: request, payload: payload) ?? ""
             )
         )
     }
@@ -296,8 +298,9 @@ final class DeviceSession: ObservableObject {
         }
         rows[index].value = update.decoded.text
         rows[index].rawHex = update.rawHex
+        rows[index].responsePayload = update.responsePayload
         let request = readRequest(for: rows[index])
-        rows[index].selectedWriteID = CommandCatalog.selectedWriteID(for: request, decodedText: update.decoded.text) ?? rows[index].selectedWriteID
+        rows[index].selectedWriteID = CommandCatalog.selectedWriteID(for: request, payload: update.responsePayload) ?? rows[index].selectedWriteID
         appendLog(.info, "Updated \(rows[index].name): \(update.decoded.text)")
     }
 

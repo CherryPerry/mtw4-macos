@@ -14,13 +14,22 @@ public struct NotificationRowUpdate: Equatable {
     public var vendor: UInt16
     public var command: UInt16
     public var payload: Data
+    public var responsePayload: Data
     public var decoded: DecodedValue
     public var rawHex: String
 
-    public init(vendor: UInt16, command: UInt16, payload: Data, decoded: DecodedValue, rawHex: String) {
+    public init(
+        vendor: UInt16,
+        command: UInt16,
+        payload: Data,
+        responsePayload: Data = Data(),
+        decoded: DecodedValue,
+        rawHex: String
+    ) {
         self.vendor = vendor
         self.command = command
         self.payload = payload
+        self.responsePayload = responsePayload
         self.decoded = decoded
         self.rawHex = rawHex
     }
@@ -381,6 +390,7 @@ public enum Decoders {
                     vendor: pdu.vendor,
                     command: 0x1002,
                     payload: Data([UInt8(band)]),
+                    responsePayload: Data([UInt8(bitPattern: value)]),
                     decoded: DecodedValue(text: String(format: "%.1f dB (%d cB)", db, value)),
                     rawHex: Hex.string(Data([UInt8(bitPattern: value)]))
                 )
@@ -397,6 +407,7 @@ public enum Decoders {
                 vendor: request.vendor,
                 command: request.command,
                 payload: request.payload,
+                responsePayload: pdu.payload,
                 decoded: decoded,
                 rawHex: Hex.string(pdu.payload)
             ),

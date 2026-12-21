@@ -9,6 +9,9 @@ struct PropertyRow: Identifiable, Equatable {
     var writable: Bool
     var value: String
     var rawHex: String
+    var vendor: UInt16
+    var getCommand: UInt16
+    var payload: Data
 }
 
 @MainActor
@@ -23,6 +26,7 @@ final class DeviceSession: ObservableObject {
     @Published var isConnected = false
 
     private let transport = RFCOMMSession()
+    private var commandLocked = false
 
     init() {
         AppLog.plant(
@@ -35,11 +39,7 @@ final class DeviceSession: ObservableObject {
         appendLog(.info, "App ready. Select a paired MOMENTUM TW 4 and connect.")
         transport.onUnsolicited = { [weak self] pdu in
             Task { @MainActor in
-                await self?.failClosed(
-                    ProtocolError.invalidFrame(
-                        String(format: "Unsolicited PDU vendor 0x%04X command 0x%04X payload %@", pdu.vendor, pdu.command, Hex.string(pdu.payload))
-                    )
-                )
+                await self?.handleUnsolicited(pdu)
             }
         }
         refreshDevices()
@@ -75,17 +75,17 @@ final class DeviceSession: ObservableObject {
         transport.disconnect()
         isConnected = false
         isBusy = false
+        commandLocked = false
         status = "Disconnected."
         appendLog(.info, "Disconnected.")
     }
 
     private func runPass(connectFirst: Bool, address: String?) async {
-        guard !isBusy else { return }
-        isBusy = true
+        guard beginCommand() else { return }
         errorText = nil
         rows = []
         log = []
-        defer { isBusy = false }
+        defer { endCommand() }
 
         do {
             if connectFirst {
@@ -110,6 +110,12 @@ final class DeviceSession: ObservableObject {
                         throw ProtocolError.firmwareTooOld(version)
                     }
                 }
+            }
+
+            status = "Registering notifications…"
+            for request in CommandCatalog.registerNotifications(NotificationFeature.debugCatalog) {
+                _ = try await transport.request(request)
+                appendLog(.info, "Registered \(request.commandLabel).")
             }
 
             status = "Reading properties…"
@@ -140,7 +146,7 @@ final class DeviceSession: ObservableObject {
                 }
             }
 
-            status = "Read \(rows.count) properties. Writes are disabled."
+            status = "Read \(rows.count) properties. Listening for notifications."
         } catch {
             await failClosed(error)
         }
@@ -156,19 +162,88 @@ final class DeviceSession: ObservableObject {
     private func append(request: ReadRequest, decoded: DecodedValue, payload: Data) {
         rows.append(
             PropertyRow(
-                id: "\(request.commandLabel)-\(rows.count)",
+                id: rowID(vendor: request.vendor, command: request.command, payload: request.payload),
                 name: request.name,
                 command: request.commandLabel,
                 writable: request.writable,
                 value: decoded.text,
-                rawHex: Hex.string(payload)
+                rawHex: Hex.string(payload),
+                vendor: request.vendor,
+                getCommand: request.command,
+                payload: request.payload
             )
         )
+    }
+
+    private func handleUnsolicited(_ pdu: GaiaPDU) async {
+        guard isConnected || isBusy else { return }
+        if pdu.packetType == .notification {
+            await handleNotification(pdu)
+            return
+        }
+        await failClosed(
+            ProtocolError.invalidFrame(
+                String(format: "Unsolicited PDU vendor 0x%04X command 0x%04X payload %@", pdu.vendor, pdu.command, Hex.string(pdu.payload))
+            )
+        )
+    }
+
+    private func handleNotification(_ pdu: GaiaPDU) async {
+        appendLog(
+            .info,
+            String(format: "Notification 0x%04X:0x%04X [%@]", pdu.vendor, pdu.command, Hex.string(pdu.payload))
+        )
+        do {
+            switch try Decoders.interpretNotification(pdu) {
+            case .updates(let updates):
+                for update in updates {
+                    apply(update)
+                }
+            case .logOnly(let detail):
+                appendLog(.info, detail)
+            case .unknown:
+                appendLog(
+                    .info,
+                    String(format: "Unhandled notification 0x%04X:0x%04X [%@]", pdu.vendor, pdu.command, Hex.string(pdu.payload))
+                )
+            }
+        } catch {
+            await failClosed(error)
+        }
+    }
+
+    private func apply(_ update: NotificationRowUpdate) {
+        let id = rowID(vendor: update.vendor, command: update.command, payload: update.payload)
+        guard let index = rows.firstIndex(where: { $0.id == id }) else {
+            appendLog(.info, "Notification for \(update.decoded.text) arrived before the matching row.")
+            return
+        }
+        rows[index].value = update.decoded.text
+        rows[index].rawHex = update.rawHex
+        appendLog(.info, "Updated \(rows[index].name): \(update.decoded.text)")
+    }
+
+    private func rowID(vendor: UInt16, command: UInt16, payload: Data) -> String {
+        "\(GaiaCommandID(vendor: vendor, command: command).label)[\(Hex.string(payload))]"
+    }
+
+    private func beginCommand() -> Bool {
+        guard !commandLocked, !isBusy else { return false }
+        commandLocked = true
+        isBusy = true
+        return true
+    }
+
+    private func endCommand() {
+        commandLocked = false
+        isBusy = false
     }
 
     private func failClosed(_ error: Error) async {
         transport.disconnect()
         isConnected = false
+        commandLocked = false
+        isBusy = false
         let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         errorText = message
         status = "Connection stopped."

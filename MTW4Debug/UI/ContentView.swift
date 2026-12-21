@@ -25,6 +25,7 @@ struct ContentView: View {
                 }
             }
             .frame(maxWidth: 420)
+            .disabled(session.isBusy)
 
             Button("Reload devices") {
                 session.refreshDevices()
@@ -59,7 +60,7 @@ struct ContentView: View {
                     .foregroundStyle(.red)
                     .textSelection(.enabled)
             } else {
-                Text("Read-only. Any unexpected reply disconnects the session.")
+                Text("Notifications update matching rows. Unexpected non-notification replies disconnect the session.")
                     .foregroundStyle(.secondary)
             }
         }

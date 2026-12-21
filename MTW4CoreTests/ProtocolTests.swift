@@ -189,4 +189,57 @@ final class ProtocolTests: XCTestCase {
             )
         )
     }
+
+    func testRegisterNotificationUsesCallerFeature() throws {
+        let battery = CommandCatalog.registerNotification(feature: NotificationFeature.battery)
+        XCTAssertEqual(battery.vendor, GaiaVendor.sennheiser)
+        XCTAssertEqual(battery.command, 0x0007)
+        XCTAssertEqual(Array(battery.payload), [NotificationFeature.battery])
+        XCTAssertNoThrow(try CommandCatalog.assertRegistrable(battery))
+        XCTAssertNoThrow(try CommandCatalog.assertSendable(battery))
+
+        let subset = CommandCatalog.registerNotifications(NotificationFeature.statusSubset)
+        XCTAssertEqual(subset.map(\.payload), [Data([3]), Data([13]), Data([12])])
+        for request in subset {
+            XCTAssertNoThrow(try CommandCatalog.assertSendable(request))
+        }
+
+        XCTAssertEqual(
+            CommandCatalog.registerNotifications(NotificationFeature.debugCatalog).map { $0.payload.first },
+            NotificationFeature.debugCatalog
+        )
+        XCTAssertThrowsError(
+            try CommandCatalog.assertRegistrable(
+                CommandCatalog.read("Qualcomm register", vendor: GaiaVendor.qualcomm, command: 0x0007, payload: Data([0x00]))
+            )
+        )
+    }
+
+    func testNotificationIDMapsToGetCommand() throws {
+        let pdu = GaiaPDU(vendor: GaiaVendor.sennheiser, command: 0x1A85, payload: Data([0x01]))
+        XCTAssertEqual(pdu.packetType, .notification)
+        XCTAssertEqual(pdu.command & ~GaiaPacketType.notification.rawValue, 0x1A05)
+        let interpreted = try Decoders.interpretNotification(pdu)
+        guard case .updates(let updates) = interpreted else {
+            return XCTFail("Expected ANC status notification to update a row")
+        }
+        XCTAssertEqual(updates.count, 1)
+        XCTAssertEqual(updates[0].command, 0x1A05)
+        XCTAssertEqual(updates[0].decoded.text, "on")
+    }
+
+    func testEQGainNotificationDecodesFiveBands() throws {
+        let payload = Data([0x00, 0x0A, 0xF6, 0x14, 0xEC])
+        let gains = try Decoders.decodeEQGainNotification(payload)
+        XCTAssertEqual(gains, [0, 10, -10, 20, -20])
+
+        let pdu = GaiaPDU(vendor: GaiaVendor.sennheiser, command: 0x1082, payload: payload)
+        let interpreted = try Decoders.interpretNotification(pdu)
+        guard case .updates(let updates) = interpreted else {
+            return XCTFail("Expected EQ gain notification to update band rows")
+        }
+        XCTAssertEqual(updates.map(\.payload), [Data([0]), Data([1]), Data([2]), Data([3]), Data([4])])
+        XCTAssertEqual(updates[1].decoded.text, "1.0 dB (10 cB)")
+        XCTAssertThrowsError(try Decoders.decodeEQGainNotification(Data([0x00, 0x0A])))
+    }
 }

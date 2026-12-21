@@ -51,12 +51,37 @@ public struct ReadRequest: Equatable {
     }
 }
 
+public enum NotificationFeature {
+    public static let core: UInt8 = 0
+    public static let device: UInt8 = 2
+    public static let battery: UInt8 = 3
+    public static let genericAudio: UInt8 = 4
+    public static let userEQ: UInt8 = 8
+    public static let versions: UInt8 = 9
+    public static let deviceManagement: UInt8 = 10
+    public static let mmi: UInt8 = 11
+    public static let transparentHearing: UInt8 = 12
+    public static let anc: UInt8 = 13
+    public static let fitTest: UInt8 = 15
+    public static let personalizedSound: UInt8 = 16
+    public static let auracast: UInt8 = 21
+    public static let findDevice: UInt8 = 22
+
+    public static let debugCatalog: [UInt8] = [
+        core, device, battery, genericAudio, userEQ, deviceManagement, mmi,
+        transparentHearing, anc, personalizedSound, auracast, findDevice,
+    ]
+
+    public static let statusSubset: [UInt8] = [battery, anc, transparentHearing]
+}
+
 public enum CommandCatalog {
     public static let longTimeout: TimeInterval = 10
     public static let defaultTimeout: TimeInterval = 6
 
+    public static let registerNotificationCommand = GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x0007)
+
     public static let blockedCommands: Set<GaiaCommandID> = [
-        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x0007),
         GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x0040),
         GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x0200),
         GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x0201),
@@ -240,6 +265,65 @@ public enum CommandCatalog {
         read("Supported features next", vendor: GaiaVendor.qualcomm, command: 0x0002)
     }
 
+    public static func registerNotification(feature: UInt8) -> ReadRequest {
+        read(
+            "Register notification \(feature)",
+            command: 0x0007,
+            payload: Data([feature])
+        )
+    }
+
+    public static func registerNotifications(_ features: [UInt8]) -> [ReadRequest] {
+        features.map(registerNotification(feature:))
+    }
+
+    public static func readRequest(matchingNotification pdu: GaiaPDU) -> ReadRequest? {
+        guard pdu.packetType == .notification else { return nil }
+        let base = pdu.command & ~GaiaPacketType.notification.rawValue
+        guard pdu.vendor == GaiaVendor.sennheiser || pdu.vendor == GaiaVendor.qualcomm else { return nil }
+
+        switch (pdu.vendor, base) {
+        case (GaiaVendor.sennheiser, 0x0601):
+            guard let timer = pdu.payload.first else { return nil }
+            return read("Power-off timer", command: 0x0601, payload: Data([timer]))
+        case (GaiaVendor.sennheiser, 0x0809), (GaiaVendor.sennheiser, 0x1002):
+            return nil
+        case (GaiaVendor.sennheiser, 0x1601):
+            guard pdu.payload.count >= 2 else { return nil }
+            return read("MMI", command: 0x1601, payload: Data([pdu.payload[pdu.payload.startIndex], pdu.payload[pdu.payload.startIndex + 1]]))
+        case (GaiaVendor.sennheiser, 0x1401):
+            guard let index = pdu.payload.first else { return nil }
+            return read("Paired device info", command: 0x1401, payload: Data([index]), timeout: longTimeout)
+        case (GaiaVendor.sennheiser, 0x1404):
+            guard let index = pdu.payload.first else { return nil }
+            return read("Paired device status", command: 0x1404, payload: Data([index]))
+        case (GaiaVendor.sennheiser, 0x2C03):
+            guard pdu.payload.count >= 2 else { return nil }
+            let side = pdu.payload[pdu.payload.startIndex + 1]
+            return read("Find device ringing", command: 0x2C03, payload: Data([side]))
+        case (GaiaVendor.sennheiser, 0x2A21):
+            guard let sourceID = pdu.payload.first else { return nil }
+            return auracastReceiveState(sourceID: sourceID)
+        default:
+            if let known = knownRead(vendor: pdu.vendor, command: base) {
+                return known
+            }
+            return nil
+        }
+    }
+
+    public static func knownRead(vendor: UInt16, command: UInt16) -> ReadRequest? {
+        let reads = identityReads + staticReadsAfterGate() + [supportedFeaturesNext()]
+        return reads.first { $0.vendor == vendor && $0.command == command && $0.payload.isEmpty }
+            ?? reads.first { $0.vendor == vendor && $0.command == command }
+    }
+
+    public static let logOnlyNotifications: Set<GaiaCommandID> = [
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x168A),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x148C),
+        GaiaCommandID(vendor: GaiaVendor.sennheiser, command: 0x2088),
+    ]
+
     public static var allowedReads: Set<GaiaCommandID> {
         var ids = Set(identityReads.map(\.id))
         ids.formUnion(staticReadsAfterGate().map(\.id))
@@ -260,6 +344,23 @@ public enum CommandCatalog {
         guard allowedReads.contains(request.id) else {
             throw ProtocolError.commandNotAllowed(vendor: request.vendor, command: request.command)
         }
+    }
+
+    public static func assertRegistrable(_ request: ReadRequest) throws {
+        guard request.id == registerNotificationCommand else {
+            throw ProtocolError.commandNotAllowed(vendor: request.vendor, command: request.command)
+        }
+        guard request.payload.count == 1 else {
+            throw ProtocolError.commandNotAllowed(vendor: request.vendor, command: request.command)
+        }
+    }
+
+    public static func assertSendable(_ request: ReadRequest) throws {
+        if request.id == registerNotificationCommand {
+            try assertRegistrable(request)
+            return
+        }
+        try assertReadable(request)
     }
 
     public static func write(_ name: String, vendor: UInt16 = GaiaVendor.sennheiser, command: UInt16, payload: Data) throws -> Never {

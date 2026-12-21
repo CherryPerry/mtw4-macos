@@ -102,7 +102,7 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
     }
 
     public func request(_ request: ReadRequest) async throws -> GaiaPDU {
-        try CommandCatalog.assertReadable(request)
+        try CommandCatalog.assertSendable(request)
         return try await withCheckedThrowingContinuation { continuation in
             thread.perform {
                 if let closedError = self.closedError {

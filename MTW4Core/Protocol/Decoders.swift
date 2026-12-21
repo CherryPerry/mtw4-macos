@@ -10,6 +10,28 @@ public struct DecodedValue: Equatable {
     }
 }
 
+public struct NotificationRowUpdate: Equatable {
+    public var vendor: UInt16
+    public var command: UInt16
+    public var payload: Data
+    public var decoded: DecodedValue
+    public var rawHex: String
+
+    public init(vendor: UInt16, command: UInt16, payload: Data, decoded: DecodedValue, rawHex: String) {
+        self.vendor = vendor
+        self.command = command
+        self.payload = payload
+        self.decoded = decoded
+        self.rawHex = rawHex
+    }
+}
+
+public enum NotificationInterpretation: Equatable {
+    case updates([NotificationRowUpdate])
+    case logOnly(String)
+    case unknown
+}
+
 public enum Decoders {
     public static func decode(request: ReadRequest, payload: Data) throws -> DecodedValue {
         switch (request.vendor, request.command) {
@@ -331,6 +353,74 @@ public enum Decoders {
 
         default:
             throw ProtocolError.commandNotAllowed(vendor: request.vendor, command: request.command)
+        }
+    }
+
+    public static func interpretNotification(_ pdu: GaiaPDU) throws -> NotificationInterpretation {
+        guard pdu.packetType == .notification else {
+            return .unknown
+        }
+
+        let id = GaiaCommandID(vendor: pdu.vendor, command: pdu.command)
+        if CommandCatalog.logOnlyNotifications.contains(id) {
+            return .logOnly(describeLogOnlyNotification(pdu))
+        }
+
+        if pdu.vendor == GaiaVendor.sennheiser && pdu.command == 0x1082 {
+            let gains = try decodeEQGainNotification(pdu.payload)
+            let updates = gains.enumerated().map { band, value in
+                let db = Double(value) / 10.0
+                return NotificationRowUpdate(
+                    vendor: pdu.vendor,
+                    command: 0x1002,
+                    payload: Data([UInt8(band)]),
+                    decoded: DecodedValue(text: String(format: "%.1f dB (%d cB)", db, value)),
+                    rawHex: Hex.string(Data([UInt8(bitPattern: value)]))
+                )
+            }
+            return .updates(updates)
+        }
+
+        guard let request = CommandCatalog.readRequest(matchingNotification: pdu) else {
+            return .unknown
+        }
+        let decoded = try decode(request: request, payload: pdu.payload)
+        return .updates([
+            NotificationRowUpdate(
+                vendor: request.vendor,
+                command: request.command,
+                payload: request.payload,
+                decoded: decoded,
+                rawHex: Hex.string(pdu.payload)
+            ),
+        ])
+    }
+
+    public static func decodeEQGainNotification(_ payload: Data) throws -> [Int8] {
+        let request = CommandCatalog.read("EQ gain notification", command: 0x1002)
+        let bytes = try exact(payload, count: 5, request: request, expected: "5 INT8 EQ gains in centibel")
+        return try bytes.map { byte in
+            let value = Int8(bitPattern: byte)
+            guard (-60...60).contains(value) else {
+                throw unexpected(request, expected: "EQ gain -60...60 centibel", payload: payload)
+            }
+            return value
+        }
+    }
+
+    private static func describeLogOnlyNotification(_ pdu: GaiaPDU) -> String {
+        switch pdu.command {
+        case 0x168A:
+            if pdu.payload.count >= 2 {
+                return "MMI activity button \(pdu.payload[pdu.payload.startIndex]) pattern \(pdu.payload[pdu.payload.startIndex + 1])"
+            }
+            return "MMI activity"
+        case 0x148C:
+            return "Paired-device connection refresh"
+        case 0x2088:
+            return "Personalization timeout"
+        default:
+            return "Notification \(GaiaCommandID(vendor: pdu.vendor, command: pdu.command).label)"
         }
     }
 

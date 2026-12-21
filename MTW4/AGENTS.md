@@ -27,7 +27,7 @@ Import protocol, transport, and models from `MTW4Core`. Keep this target limited
 Displayed fields:
 
 - Battery: left, right, case when the payload includes them
-- ANC status and product mode, plus anti-wind / comfort / adaptive
+- ANC status and product mode, plus anti-wind
 - Transparent Hearing on/off
 
 Controls:

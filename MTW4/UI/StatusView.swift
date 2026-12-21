@@ -101,8 +101,6 @@ struct StatusView: View {
                 .allowsHitTesting(!controlsDisabled)
                 labeledValue("Status", session.displayedANCEnabled ? "On" : "Off")
                 labeledValue("Anti-wind", ancStateLabel(status.ancModes.antiWind, allowsAuto: true))
-                labeledValue("Comfort", ancStateLabel(status.ancModes.comfort, allowsAuto: false))
-                labeledValue("Adaptive", ancStateLabel(status.ancModes.adaptive, allowsAuto: false))
             }
         }
     }

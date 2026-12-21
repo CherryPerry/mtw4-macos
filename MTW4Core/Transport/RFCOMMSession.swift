@@ -61,14 +61,15 @@ private final class BluetoothThread: Thread {
     }
 }
 
-public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IOBluetoothDeviceAsyncCallbacks {
+public final class RFCOMMSession: NSObject, GaiaTransport, IOBluetoothRFCOMMChannelDelegate, IOBluetoothDeviceAsyncCallbacks {
     public static let serviceUUID = "A2129FF3-081B-4C45-8AFE-469D9C4842EC"
 
     private let thread = BluetoothThread()
     private var device: IOBluetoothDevice?
     private var channel: IOBluetoothRFCOMMChannel?
     private var deframer = GaiaDeframer()
-    private var pending: PendingRequest?
+    private let commandSlot = GaiaCommandSlot()
+    private var commandTimer: Timer?
     private var closedError: ProtocolError?
     private var connectContinuation: CheckedContinuation<Void, Error>?
     private var sdpTimeout: Timer?
@@ -76,15 +77,6 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
     private var sdpQueryStartedAt: Date?
     public var onUnsolicited: ((GaiaPDU) -> Void)?
     public var onClosed: (() -> Void)?
-
-    private struct PendingRequest {
-        var vendor: UInt16
-        var command: UInt16
-        var payload: Data
-        var timeout: TimeInterval
-        var commandLabel: String
-        var continuation: CheckedContinuation<GaiaPDU, Error>
-    }
 
     public override init() {
         super.init()
@@ -144,27 +136,25 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
                     continuation.resume(throwing: ProtocolError.transport("RFCOMM channel is not open."))
                     return
                 }
-                guard self.pending == nil else {
-                    continuation.resume(throwing: ProtocolError.transport("A GAIA command is already in flight."))
-                    return
-                }
-
                 do {
                     let pdu = GaiaPDU(vendor: vendor, command: command, payload: payload)
                     let frame = try GaiaFraming.encode(pdu)
-                    self.pending = PendingRequest(
+                    let generation = try self.commandSlot.begin(
                         vendor: vendor,
                         command: command,
-                        payload: payload,
-                        timeout: timeout,
                         commandLabel: commandLabel,
                         continuation: continuation
                     )
                     AppLog.tx(Hex.string(frame))
                     try self.writeLocked(frame)
-                    self.scheduleTimeout(commandLabel: commandLabel, timeout: timeout)
+                    self.scheduleTimeout(generation: generation, timeout: timeout)
                 } catch {
-                    continuation.resume(throwing: error)
+                    if let pending = self.commandSlot.takeAny() {
+                        self.cancelCommandTimerLocked()
+                        pending.continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume(throwing: error)
+                    }
                 }
             }
         }
@@ -342,10 +332,14 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
 
     private func disconnectLocked() {
         failPendingLocked(ProtocolError.transport("Disconnected."))
+        closeChannelLocked()
+        device = nil
+    }
+
+    private func closeChannelLocked() {
         let closing = channel
         channel = nil
         closing?.close()
-        device = nil
         deframer.reset()
     }
 
@@ -362,25 +356,32 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
         }
     }
 
-    private func scheduleTimeout(commandLabel: String, timeout: TimeInterval) {
+    private func scheduleTimeout(generation: UInt64, timeout: TimeInterval) {
+        cancelCommandTimerLocked()
         guard let runLoop = thread.runLoop else { return }
         let timer = Timer(timeInterval: timeout, repeats: false) { [weak self] _ in
-            self?.timeoutLocked(commandLabel: commandLabel)
+            self?.timeoutLocked(generation: generation)
         }
+        commandTimer = timer
         runLoop.add(timer, forMode: .default)
     }
 
-    private func timeoutLocked(commandLabel: String) {
-        guard let pending, pending.commandLabel == commandLabel else { return }
-        self.pending = nil
-        AppLog.error("Timeout waiting for \(commandLabel).")
-        pending.continuation.resume(throwing: ProtocolError.timeout(command: commandLabel))
+    private func timeoutLocked(generation: UInt64) {
+        guard let pending = commandSlot.take(generation: generation) else { return }
+        cancelCommandTimerLocked()
+        AppLog.error("Timeout waiting for \(pending.commandLabel).")
+        pending.continuation.resume(throwing: ProtocolError.timeout(command: pending.commandLabel))
     }
 
     private func failPendingLocked(_ error: Error) {
-        guard let pending else { return }
-        self.pending = nil
+        cancelCommandTimerLocked()
+        guard let pending = commandSlot.takeAny() else { return }
         pending.continuation.resume(throwing: error)
+    }
+
+    private func cancelCommandTimerLocked() {
+        commandTimer?.invalidate()
+        commandTimer = nil
     }
 
     private func handleIncomingLocked(_ data: Data) {
@@ -389,26 +390,25 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
             let pdus = try deframer.push(data)
             for pdu in pdus {
                 AppLog.rx(Hex.string(pdu.encodeInner()))
-                if let pending {
-                    let expectedResponse = pending.command | GaiaPacketType.response.rawValue
-                    let expectedError = pending.command | GaiaPacketType.error.rawValue
-                    if pdu.vendor == pending.vendor && (pdu.command == expectedResponse || pdu.command == expectedError) {
-                        self.pending = nil
-                        if pdu.command == expectedError {
-                            let code = pdu.payload.first ?? 0xFF
-                            pending.continuation.resume(throwing: ProtocolError.errorPDU(command: pending.commandLabel, code: code, raw: pdu.payload))
-                        } else {
-                            pending.continuation.resume(returning: pdu)
-                        }
-                        continue
+                if let pending = commandSlot.takeMatching(vendor: pdu.vendor, command: pdu.command) {
+                    cancelCommandTimerLocked()
+                    if pdu.command == pending.command | GaiaPacketType.error.rawValue {
+                        let code = pdu.payload.first ?? 0xFF
+                        pending.continuation.resume(throwing: ProtocolError.errorPDU(command: pending.commandLabel, code: code, raw: pdu.payload))
+                    } else {
+                        pending.continuation.resume(returning: pdu)
                     }
+                    continue
                 }
                 onUnsolicited?(pdu)
             }
         } catch {
-            closedError = error as? ProtocolError ?? ProtocolError.invalidFrame(error.localizedDescription)
-            AppLog.error(closedError?.errorDescription ?? error.localizedDescription)
-            failPendingLocked(closedError!)
+            let frameError = error as? ProtocolError ?? ProtocolError.invalidFrame(error.localizedDescription)
+            closedError = frameError
+            AppLog.error(frameError.errorDescription ?? error.localizedDescription)
+            failPendingLocked(frameError)
+            closeChannelLocked()
+            onClosed?()
         }
     }
 
@@ -423,7 +423,7 @@ public final class RFCOMMSession: NSObject, IOBluetoothRFCOMMChannelDelegate, IO
         thread.perform {
             guard self.channel != nil else { return }
             AppLog.error("RFCOMM channel closed.")
-            self.channel = nil
+            self.closeChannelLocked()
             let error = ProtocolError.transport("RFCOMM channel closed.")
             self.closedError = error
             self.failPendingLocked(error)

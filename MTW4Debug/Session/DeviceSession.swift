@@ -27,10 +27,11 @@ final class DeviceSession: ObservableObject {
     @Published var isBusy = false
     @Published var isConnected = false
 
-    private let transport = RFCOMMSession()
-    private var commandLocked = false
+    private let gaia: GaiaSession
+    private var passGeneration: UInt64?
 
-    init() {
+    init(transport: any GaiaTransport = RFCOMMSession()) {
+        gaia = GaiaSession(transport: transport)
         AppLog.plant(
             CallbackLogTree { [weak self] entry in
                 Task { @MainActor in
@@ -39,10 +40,11 @@ final class DeviceSession: ObservableObject {
             }
         )
         appendLog(.info, "App ready. Select a paired MOMENTUM TW 4 and connect.")
-        transport.onUnsolicited = { [weak self] pdu in
-            Task { @MainActor in
-                await self?.handleUnsolicited(pdu)
-            }
+        gaia.onNotification = { [weak self] pdu in
+            self?.handleNotification(pdu)
+        }
+        gaia.onClosed = { [weak self] error in
+            self?.handleSessionClosed(error)
         }
         refreshDevices()
     }
@@ -74,20 +76,25 @@ final class DeviceSession: ObservableObject {
     }
 
     func disconnect() {
-        transport.disconnect()
+        gaia.disconnect()
         isConnected = false
         isBusy = false
-        commandLocked = false
+        passGeneration = nil
         status = "Disconnected."
         appendLog(.info, "Disconnected.")
     }
 
     private func runPass(connectFirst: Bool, address: String?) async {
-        guard beginCommand() else { return }
+        guard !isBusy else { return }
+        isBusy = true
         errorText = nil
         rows = []
         log = []
-        defer { endCommand() }
+        defer {
+            if passGeneration == nil || passGeneration == gaia.generation {
+                isBusy = false
+            }
+        }
 
         do {
             if connectFirst {
@@ -96,28 +103,40 @@ final class DeviceSession: ObservableObject {
                 }
                 status = "Opening RFCOMM…"
                 appendLog(.info, "Connect started for \(address).")
-                try await transport.connect(address: address)
+                let identity = try await gaia.open(
+                    address: address,
+                    notificationFeatures: NotificationFeature.debugCatalog
+                )
+                passGeneration = gaia.generation
                 isConnected = true
                 appendLog(.info, "RFCOMM is open.")
-            }
-
-            status = "Reading identity…"
-            for request in CommandCatalog.identityReads {
-                let pdu = try await transport.request(request)
-                let decoded = try Decoders.decode(request: request, payload: pdu.payload)
-                append(request: request, decoded: decoded, payload: pdu.payload)
-                if request.command == 0x1201 {
-                    let version = try Decoders.decodeFirmware(pdu.payload, request: request)
-                    if version < FirmwareVersion.minimumSupported {
-                        throw ProtocolError.firmwareTooOld(version)
+                for (request, pdu) in identity {
+                    let decoded = try Decoders.decode(request: request, payload: pdu.payload)
+                    append(request: request, decoded: decoded, payload: pdu.payload)
+                }
+                for request in CommandCatalog.registerNotifications(NotificationFeature.debugCatalog) {
+                    appendLog(.info, "Registered \(request.commandLabel).")
+                }
+            } else {
+                passGeneration = gaia.generation
+                status = "Reading identity…"
+                for request in CommandCatalog.identityReads {
+                    let pdu = try await gaia.request(request)
+                    let decoded = try Decoders.decode(request: request, payload: pdu.payload)
+                    append(request: request, decoded: decoded, payload: pdu.payload)
+                    if request.command == 0x1201 {
+                        let version = try Decoders.decodeFirmware(pdu.payload, request: request)
+                        if version < FirmwareVersion.minimumSupported {
+                            throw ProtocolError.firmwareTooOld(version)
+                        }
                     }
                 }
-            }
 
-            status = "Registering notifications…"
-            for request in CommandCatalog.registerNotifications(NotificationFeature.debugCatalog) {
-                _ = try await transport.request(request)
-                appendLog(.info, "Registered \(request.commandLabel).")
+                status = "Registering notifications…"
+                for request in CommandCatalog.registerNotifications(NotificationFeature.debugCatalog) {
+                    _ = try await gaia.request(request)
+                    appendLog(.info, "Registered \(request.commandLabel).")
+                }
             }
 
             status = "Reading properties…"
@@ -150,22 +169,22 @@ final class DeviceSession: ObservableObject {
 
             status = "Read \(rows.count) properties. Listening for notifications. Discrete writes are enabled."
         } catch {
+            if (error as? ProtocolError) == .transport("Session was replaced.") {
+                return
+            }
             await failClosed(error)
         }
     }
 
     private func read(_ request: ReadRequest) async throws -> DecodedValue {
-        let pdu = try await transport.request(request)
+        let pdu = try await gaia.request(request)
         let decoded = try Decoders.decode(request: request, payload: pdu.payload)
         append(request: request, decoded: decoded, payload: pdu.payload)
         return decoded
     }
 
     func write(rowID: String, choiceID: String) async {
-        guard isConnected else { return }
-        guard beginCommand() else { return }
-        defer { endCommand() }
-
+        guard isConnected, !isBusy else { return }
         guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
         let row = rows[index]
         guard let choice = row.writeChoices.first(where: { $0.id == choiceID }) else { return }
@@ -175,14 +194,23 @@ final class DeviceSession: ObservableObject {
         rows[index].selectedWriteID = choiceID
         errorText = nil
         status = "Writing \(row.name)…"
+        isBusy = true
+        let current = gaia.generation
+        defer {
+            if current == gaia.generation {
+                isBusy = false
+            }
+        }
 
         do {
             let request = readRequest(for: row)
             let write = try CommandCatalog.writeRequest(for: request, choice: choice)
-            _ = try await transport.write(write)
+            _ = try await gaia.write(write)
+            guard current == gaia.generation else { return }
             appendLog(.info, "Wrote \(row.name) \(choice.label) \(write.commandLabel).")
             status = "Wrote \(row.name): \(choice.label). Waiting for a notification or Refresh."
         } catch let error as ProtocolError {
+            guard current == gaia.generation else { return }
             rows[index].selectedWriteID = previousSelection
             if case .errorPDU = error {
                 let message = error.errorDescription ?? error.localizedDescription
@@ -193,6 +221,7 @@ final class DeviceSession: ObservableObject {
             }
             await failClosed(error)
         } catch {
+            guard current == gaia.generation else { return }
             rows[index].selectedWriteID = previousSelection
             await failClosed(error)
         }
@@ -235,20 +264,7 @@ final class DeviceSession: ObservableObject {
             }?.writeCommand
     }
 
-    private func handleUnsolicited(_ pdu: GaiaPDU) async {
-        guard isConnected || isBusy else { return }
-        if pdu.packetType == .notification {
-            await handleNotification(pdu)
-            return
-        }
-        await failClosed(
-            ProtocolError.invalidFrame(
-                String(format: "Unsolicited PDU vendor 0x%04X command 0x%04X payload %@", pdu.vendor, pdu.command, Hex.string(pdu.payload))
-            )
-        )
-    }
-
-    private func handleNotification(_ pdu: GaiaPDU) async {
+    private func handleNotification(_ pdu: GaiaPDU) {
         appendLog(
             .info,
             String(format: "Notification 0x%04X:0x%04X [%@]", pdu.vendor, pdu.command, Hex.string(pdu.payload))
@@ -268,7 +284,7 @@ final class DeviceSession: ObservableObject {
                 )
             }
         } catch {
-            await failClosed(error)
+            Task { await failClosed(error) }
         }
     }
 
@@ -289,23 +305,16 @@ final class DeviceSession: ObservableObject {
         "\(GaiaCommandID(vendor: vendor, command: command).label)[\(Hex.string(payload))]"
     }
 
-    private func beginCommand() -> Bool {
-        guard !commandLocked, !isBusy else { return false }
-        commandLocked = true
-        isBusy = true
-        return true
-    }
-
-    private func endCommand() {
-        commandLocked = false
-        isBusy = false
+    private func handleSessionClosed(_ error: Error) {
+        guard isConnected || isBusy else { return }
+        Task { await failClosed(error) }
     }
 
     private func failClosed(_ error: Error) async {
-        transport.disconnect()
+        gaia.disconnect()
         isConnected = false
-        commandLocked = false
         isBusy = false
+        passGeneration = nil
         let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         errorText = message
         status = "Connection stopped."

@@ -25,13 +25,15 @@ public final class GaiaSession {
         }
     }
 
-    public func open(address: String, notificationFeatures: [UInt8]) async throws {
+    @discardableResult
+    public func open(address: String, notificationFeatures: [UInt8]) async throws -> [(ReadRequest, GaiaPDU)] {
         generation += 1
         let current = generation
         isOpen = false
         try await transport.connect(address: address)
         try check(current)
 
+        var identity: [(ReadRequest, GaiaPDU)] = []
         for request in CommandCatalog.identityReads {
             let pdu = try await send(generation: current) {
                 try await self.transport.request(request)
@@ -43,6 +45,7 @@ public final class GaiaSession {
                     throw ProtocolError.firmwareTooOld(version)
                 }
             }
+            identity.append((request, pdu))
         }
 
         for request in CommandCatalog.registerNotifications(notificationFeatures) {
@@ -53,6 +56,7 @@ public final class GaiaSession {
 
         try check(current)
         isOpen = true
+        return identity
     }
 
     public func request(_ request: ReadRequest) async throws -> GaiaPDU {

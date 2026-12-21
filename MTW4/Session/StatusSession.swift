@@ -12,6 +12,20 @@ final class StatusSession: ObservableObject {
     @Published var headphonesConnected = false
     @Published var headphonesFound = false
     @Published var deviceStatus: DeviceStatus?
+    @Published var pendingANCMode: ANCProductMode?
+    @Published var pendingHearingEnabled: Bool?
+
+    var displayedANCMode: ANCProductMode {
+        pendingANCMode ?? deviceStatus?.ancProductMode ?? .off
+    }
+
+    var displayedHearingEnabled: Bool {
+        pendingHearingEnabled ?? deviceStatus?.transparentHearingEnabled ?? false
+    }
+
+    var displayedANCEnabled: Bool {
+        displayedANCMode != .off
+    }
 
     private let transport = RFCOMMSession()
     private let monitor = BluetoothLinkMonitor()
@@ -20,15 +34,17 @@ final class StatusSession: ObservableObject {
     private var connectQueued = false
     private var retryTask: Task<Void, Never>?
     private var sessionID = 0
+    private var commandLocked = false
+    private var writeInFlight = false
+    private var heldBattery: BatteryLevels?
+    private var heldANCEnabled: Bool?
+    private var heldANCModes: ANCModeTable?
+    private var heldHearingEnabled: Bool?
 
     init() {
         transport.onUnsolicited = { [weak self] pdu in
             Task { @MainActor in
-                await self?.failClosed(
-                    ProtocolError.invalidFrame(
-                        String(format: "Unsolicited PDU vendor 0x%04X command 0x%04X payload %@", pdu.vendor, pdu.command, Hex.string(pdu.payload))
-                    )
-                )
+                await self?.handleUnsolicited(pdu)
             }
         }
         transport.onClosed = { [weak self] in
@@ -54,6 +70,69 @@ final class StatusSession: ObservableObject {
     func refresh() async {
         guard isConnected else { return }
         await runPass(connectFirst: false, address: address)
+    }
+
+    func setANCProductMode(_ mode: ANCProductMode) async {
+        guard let current = deviceStatus, displayedANCMode != mode else { return }
+        guard isConnected else { return }
+        guard beginCommand() else { return }
+        defer { finishWrite() }
+
+        pendingANCMode = mode
+        writeInFlight = true
+        applyOptimisticANC(mode)
+        errorText = nil
+        do {
+            for write in try CommandCatalog.ancProductModeWrites(mode) {
+                _ = try await transport.write(write)
+            }
+            AppLog.sessionNotice("Wrote ANC \(mode.rawValue).")
+        } catch let error as ProtocolError {
+            pendingANCMode = nil
+            deviceStatus = current
+            if case .errorPDU = error {
+                errorText = error.errorDescription
+                status = "Write failed."
+                AppLog.sessionError(error.errorDescription ?? "Write failed.")
+                return
+            }
+            await failClosed(error)
+        } catch {
+            pendingANCMode = nil
+            deviceStatus = current
+            await failClosed(error)
+        }
+    }
+
+    func setTransparentHearing(_ enabled: Bool) async {
+        guard let current = deviceStatus, displayedHearingEnabled != enabled else { return }
+        guard isConnected else { return }
+        guard beginCommand() else { return }
+        defer { finishWrite() }
+
+        pendingHearingEnabled = enabled
+        writeInFlight = true
+        updateStatus { $0.transparentHearingEnabled = enabled }
+        errorText = nil
+        do {
+            let write = try CommandCatalog.transparentHearingStatusWrite(enabled: enabled)
+            _ = try await transport.write(write)
+            AppLog.sessionNotice("Wrote Transparent Hearing \(enabled ? "on" : "off").")
+        } catch let error as ProtocolError {
+            pendingHearingEnabled = nil
+            deviceStatus = current
+            if case .errorPDU = error {
+                errorText = error.errorDescription
+                status = "Write failed."
+                AppLog.sessionError(error.errorDescription ?? "Write failed.")
+                return
+            }
+            await failClosed(error)
+        } catch {
+            pendingHearingEnabled = nil
+            deviceStatus = current
+            await failClosed(error)
+        }
     }
 
     private func connect() async {
@@ -140,14 +219,13 @@ final class StatusSession: ObservableObject {
     }
 
     private func runPass(connectFirst: Bool, address: String?) async {
-        guard !isBusy else { return }
+        guard beginCommand() else { return }
         sessionID += 1
         let currentSession = sessionID
-        isBusy = true
         errorText = nil
         defer {
             if currentSession == sessionID {
-                isBusy = false
+                endCommand()
             }
         }
 
@@ -173,6 +251,11 @@ final class StatusSession: ObservableObject {
                         throw ProtocolError.firmwareTooOld(version)
                     }
                 }
+            }
+
+            status = "Registering notifications…"
+            for request in CommandCatalog.registerNotifications(NotificationFeature.statusSubset) {
+                _ = try await transport.request(request)
             }
 
             status = "Reading status…"
@@ -206,6 +289,126 @@ final class StatusSession: ObservableObject {
         }
     }
 
+    private func handleUnsolicited(_ pdu: GaiaPDU) async {
+        guard isConnected || isBusy else { return }
+        if pdu.packetType == .notification {
+            await handleNotification(pdu)
+            return
+        }
+        await failClosed(
+            ProtocolError.invalidFrame(
+                String(format: "Unsolicited PDU vendor 0x%04X command 0x%04X payload %@", pdu.vendor, pdu.command, Hex.string(pdu.payload))
+            )
+        )
+    }
+
+    private func handleNotification(_ pdu: GaiaPDU) async {
+        AppLog.sessionNotice(
+            String(format: "Notification 0x%04X:0x%04X [%@]", pdu.vendor, pdu.command, Hex.string(pdu.payload))
+        )
+        do {
+            switch (pdu.vendor, pdu.command) {
+            case (GaiaVendor.sennheiser, 0x0683):
+                let battery = try Decoders.decodeBatteryLevels(pdu.payload, request: CommandCatalog.batteryRead)
+                if writeInFlight {
+                    heldBattery = battery
+                } else {
+                    updateStatus { $0.battery = battery }
+                }
+            case (GaiaVendor.sennheiser, 0x1A85):
+                let enabled = try Decoders.decodeANCEnabled(pdu.payload, request: CommandCatalog.ancStatusRead)
+                if writeInFlight {
+                    heldANCEnabled = enabled
+                } else {
+                    updateStatus { $0.ancEnabled = enabled }
+                }
+            case (GaiaVendor.sennheiser, 0x1A81):
+                let modes = try Decoders.decodeANCModes(pdu.payload, request: CommandCatalog.ancModesRead)
+                if writeInFlight {
+                    heldANCModes = modes
+                } else {
+                    updateStatus { $0.ancModes = modes }
+                }
+            case (GaiaVendor.sennheiser, 0x1885):
+                let enabled = try Decoders.decodeTransparentHearingEnabled(
+                    pdu.payload,
+                    request: CommandCatalog.transparentHearingStatusRead
+                )
+                if writeInFlight {
+                    heldHearingEnabled = enabled
+                } else {
+                    updateStatus { $0.transparentHearingEnabled = enabled }
+                }
+            default:
+                AppLog.sessionNotice(
+                    String(format: "Ignored notification 0x%04X:0x%04X [%@]", pdu.vendor, pdu.command, Hex.string(pdu.payload))
+                )
+            }
+        } catch {
+            await failClosed(error)
+        }
+    }
+
+    private func updateStatus(_ mutate: (inout DeviceStatus) -> Void) {
+        guard var status = deviceStatus else { return }
+        mutate(&status)
+        deviceStatus = status
+    }
+
+    private func applyOptimisticANC(_ mode: ANCProductMode) {
+        updateStatus { status in
+            switch mode {
+            case .off:
+                status.ancEnabled = false
+            case .on:
+                status.ancEnabled = true
+                status.ancModes.antiWind = 0
+            case .antiWind:
+                status.ancEnabled = true
+                status.ancModes.antiWind = 1
+            }
+        }
+    }
+
+    private func beginCommand() -> Bool {
+        guard !commandLocked, !isBusy else { return false }
+        commandLocked = true
+        isBusy = true
+        return true
+    }
+
+    private func endCommand() {
+        commandLocked = false
+        isBusy = false
+        writeInFlight = false
+    }
+
+    private func finishWrite() {
+        applyHeldNotifications()
+        pendingANCMode = nil
+        pendingHearingEnabled = nil
+        endCommand()
+    }
+
+    private func applyHeldNotifications() {
+        if let heldBattery {
+            updateStatus { $0.battery = heldBattery }
+        }
+        if let heldANCEnabled {
+            updateStatus { $0.ancEnabled = heldANCEnabled }
+        }
+        if let heldANCModes {
+            updateStatus { $0.ancModes = heldANCModes }
+        }
+        if let heldHearingEnabled {
+            updateStatus { $0.transparentHearingEnabled = heldHearingEnabled }
+        }
+        heldBattery = nil
+        heldANCEnabled = nil
+        heldANCModes = nil
+        heldHearingEnabled = nil
+    }
+
     private func failClosed(_ error: Error) async {
         tearDownSession()
         deviceStatus = nil
@@ -236,5 +439,13 @@ final class StatusSession: ObservableObject {
         transport.disconnect()
         isConnected = false
         isBusy = false
+        commandLocked = false
+        writeInFlight = false
+        pendingANCMode = nil
+        pendingHearingEnabled = nil
+        heldBattery = nil
+        heldANCEnabled = nil
+        heldANCModes = nil
+        heldHearingEnabled = nil
     }
 }

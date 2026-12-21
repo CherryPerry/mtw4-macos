@@ -92,8 +92,14 @@ struct StatusView: View {
     private func ancCard(_ status: DeviceStatus) -> some View {
         statusCard(title: "ANC") {
             VStack(alignment: .leading, spacing: 8) {
-                labeledValue("Status", status.ancEnabled ? "On" : "Off")
-                labeledValue("Mode", status.ancProductMode.rawValue)
+                Picker("Mode", selection: ancModeSelection) {
+                    ForEach(ANCProductMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .allowsHitTesting(!controlsDisabled)
+                labeledValue("Status", session.displayedANCEnabled ? "On" : "Off")
                 labeledValue("Anti-wind", ancStateLabel(status.ancModes.antiWind, allowsAuto: true))
                 labeledValue("Comfort", ancStateLabel(status.ancModes.comfort, allowsAuto: false))
                 labeledValue("Adaptive", ancStateLabel(status.ancModes.adaptive, allowsAuto: false))
@@ -103,8 +109,33 @@ struct StatusView: View {
 
     private func hearingCard(_ enabled: Bool) -> some View {
         statusCard(title: "Transparent Hearing") {
-            labeledValue("Status", enabled ? "On" : "Off")
+            Toggle("On", isOn: hearingSelection)
+                .allowsHitTesting(!controlsDisabled)
         }
+    }
+
+    private var controlsDisabled: Bool {
+        session.isBusy || !session.isConnected
+    }
+
+    private var ancModeSelection: Binding<ANCProductMode> {
+        Binding(
+            get: { session.displayedANCMode },
+            set: { mode in
+                guard !session.isBusy else { return }
+                Task { await session.setANCProductMode(mode) }
+            }
+        )
+    }
+
+    private var hearingSelection: Binding<Bool> {
+        Binding(
+            get: { session.displayedHearingEnabled },
+            set: { enabled in
+                guard !session.isBusy else { return }
+                Task { await session.setTransparentHearing(enabled) }
+            }
+        )
     }
 
     private func statusCard<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {

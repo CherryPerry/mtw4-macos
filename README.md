@@ -9,11 +9,11 @@ Open `MTW4-MacOS.xcodeproj`.
 | Target | Purpose |
 |---|---|
 | `MTW4Core` | Shared GAIA protocol, decoders, and RFCOMM transport |
-| `MTW4` | Main app: battery, ANC status/mode, Transparent Hearing status |
+| `MTW4` | Main app: battery, ANC status/mode and control, Transparent Hearing status and control |
 | `MTW4Debug` | Protocol inspector: full GET catalog, property table, logs, notification updates, discrete writes |
 | `MTW4CoreTests` | Protocol and decoder tests |
 
-`MTW4` stays GET-only. Pair the earbuds first. `MTW4` discovers MOMENTUM TW 4 automatically, opens and closes the RFCOMM session with the headphone link, and has no device picker or Connect/Disconnect buttons. `MTW4Debug` still uses the manual Connect flow, registers for notifications after the identity gate, updates matching table rows when notifications arrive, and can SET discrete writable properties from the Write dropdown. One GET or SET runs at a time.
+Pair the earbuds first. `MTW4` discovers MOMENTUM TW 4 automatically, opens and closes the RFCOMM session with the headphone link, and has no device picker or Connect/Disconnect buttons. It registers battery, ANC, and Transparent Hearing notifications, live-updates those fields, and can SET ANC Off / On / Anti-wind and Transparent Hearing on/off. `MTW4Debug` still uses the manual Connect flow, registers for notifications after the identity gate, updates matching table rows when notifications arrive, and can SET discrete writable properties from the Write dropdown. One GET or SET runs at a time.
 
 ## Build
 

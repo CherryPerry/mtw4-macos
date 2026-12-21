@@ -46,10 +46,12 @@ public struct ANCModeTable: Equatable {
     }
 }
 
-public enum ANCProductMode: String, Equatable {
+public enum ANCProductMode: String, Equatable, CaseIterable, Identifiable {
     case off = "Off"
     case on = "On"
     case antiWind = "Anti-wind"
+
+    public var id: String { rawValue }
 }
 
 public struct DeviceStatus: Equatable {

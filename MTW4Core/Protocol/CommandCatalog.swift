@@ -496,6 +496,51 @@ public enum CommandCatalog {
         }
     }
 
+    public static func ancProductModeWrites(_ mode: ANCProductMode) throws -> [WriteRequest] {
+        switch mode {
+        case .off:
+            return [
+                try writeRequest(
+                    for: ancStatusRead,
+                    choice: WriteChoice(id: "off", label: "off", payload: Data([0x00]))
+                ),
+            ]
+        case .on:
+            return [
+                try writeRequest(
+                    for: ancModesRead,
+                    choice: WriteChoice(id: "anti-wind-off", label: "anti-wind off", payload: Data([0x01, 0x00]))
+                ),
+                try writeRequest(
+                    for: ancStatusRead,
+                    choice: WriteChoice(id: "on", label: "on", payload: Data([0x01]))
+                ),
+            ]
+        case .antiWind:
+            return [
+                try writeRequest(
+                    for: ancModesRead,
+                    choice: WriteChoice(id: "anti-wind-on", label: "anti-wind on", payload: Data([0x01, 0x01]))
+                ),
+                try writeRequest(
+                    for: ancStatusRead,
+                    choice: WriteChoice(id: "on", label: "on", payload: Data([0x01]))
+                ),
+            ]
+        }
+    }
+
+    public static func transparentHearingStatusWrite(enabled: Bool) throws -> WriteRequest {
+        try writeRequest(
+            for: transparentHearingStatusRead,
+            choice: WriteChoice(
+                id: enabled ? "on" : "off",
+                label: enabled ? "on" : "off",
+                payload: Data([enabled ? 0x01 : 0x00])
+            )
+        )
+    }
+
     public static func writeRequest(for request: ReadRequest, choice: WriteChoice) throws -> WriteRequest {
         guard let writeCommand = request.writeCommand else {
             throw ProtocolError.commandNotAllowed(vendor: request.vendor, command: request.command)

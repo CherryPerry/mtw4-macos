@@ -291,4 +291,25 @@ final class ProtocolTests: XCTestCase {
         )
         XCTAssertThrowsError(try CommandCatalog.write("ANC status", command: 0x1A04, payload: Data([0x01])))
     }
+
+    func testANCProductModeWriteSequence() throws {
+        let off = try CommandCatalog.ancProductModeWrites(.off)
+        XCTAssertEqual(off.map(\.command), [0x1A04])
+        XCTAssertEqual(off.map { Array($0.payload) }, [[0x00]])
+
+        let on = try CommandCatalog.ancProductModeWrites(.on)
+        XCTAssertEqual(on.map(\.command), [0x1A00, 0x1A04])
+        XCTAssertEqual(on.map { Array($0.payload) }, [[0x01, 0x00], [0x01]])
+
+        let antiWind = try CommandCatalog.ancProductModeWrites(.antiWind)
+        XCTAssertEqual(antiWind.map(\.command), [0x1A00, 0x1A04])
+        XCTAssertEqual(antiWind.map { Array($0.payload) }, [[0x01, 0x01], [0x01]])
+
+        let hearingOn = try CommandCatalog.transparentHearingStatusWrite(enabled: true)
+        XCTAssertEqual(hearingOn.command, 0x1804)
+        XCTAssertEqual(Array(hearingOn.payload), [0x01])
+        for write in off + on + antiWind + [hearingOn] {
+            XCTAssertNoThrow(try CommandCatalog.assertWritable(write))
+        }
+    }
 }

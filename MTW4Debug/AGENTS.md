@@ -8,8 +8,7 @@ Protocol debug app. Full catalog inspector: decoded property table, raw hex, TX/
 - `Session/DeviceSession.swift` — catalog walk, property table, logging
 - `UI/ContentView.swift` — device picker, table, logs
 - `Info.plist`, `MTW4Debug.entitlements`
-- Shared `../AppIcon.icon` — Tahoe / current macOS Icon Composer source
-- Shared `../scripts/copy-legacy-app-icon.sh` — builds macOS 15 `AppIcon.icns` with Icon Composer `ictool`
+- Shared `../AppIcon.icon` — current macOS Icon Composer source
 
 Import protocol, transport, and decoders from `MTW4Core`. Keep catalog and framing changes in that module.
 

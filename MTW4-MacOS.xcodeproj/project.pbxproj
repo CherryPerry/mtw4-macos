@@ -106,7 +106,6 @@
 		C10000000000000000000034 /* MTW4Debug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MTW4Debug.entitlements; sourceTree = "<group>"; };
 		C10000000000000000000027 /* ProtocolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtocolTests.swift; sourceTree = "<group>"; };
 		C10000000000000000000064 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
-		C1000000000000000000006C /* copy-legacy-app-icon.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = copy-legacy-app-icon.sh; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -155,7 +154,6 @@
 				C1000000000000000000003C /* MTW4Debug */,
 				C1000000000000000000003D /* MTW4CoreTests */,
 				C10000000000000000000064 /* AppIcon.icon */,
-				C1000000000000000000006D /* scripts */,
 				C1000000000000000000003E /* Frameworks */,
 				C1000000000000000000003F /* Products */,
 			);
@@ -178,14 +176,6 @@
 				C10000000000000000000014 /* IOBluetooth.framework */,
 			);
 			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		C1000000000000000000006D /* scripts */ = {
-			isa = PBXGroup;
-			children = (
-				C1000000000000000000006C /* copy-legacy-app-icon.sh */,
-			);
-			path = scripts;
 			sourceTree = "<group>";
 		};
 		C1000000000000000000003A /* MTW4Core */ = {
@@ -337,7 +327,6 @@
 				C1000000000000000000004B /* Sources */,
 				C10000000000000000000036 /* Frameworks */,
 				C10000000000000000000067 /* Resources */,
-				C1000000000000000000006A /* Copy Legacy App Icon */,
 			);
 			buildRules = (
 			);
@@ -356,7 +345,6 @@
 				C1000000000000000000004F /* Sources */,
 				C10000000000000000000037 /* Frameworks */,
 				C10000000000000000000068 /* Resources */,
-				C1000000000000000000006B /* Copy Legacy App Icon */,
 			);
 			buildRules = (
 			);
@@ -392,8 +380,8 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 2630;
-				LastUpgradeCheck = 2630;
+				LastSwiftUpdateCheck = 2730;
+				LastUpgradeCheck = 2730;
 				TargetAttributes = {
 					C1000000000000000000002B = {
 						CreatedOnToolsVersion = 26.3;
@@ -429,51 +417,6 @@
 			);
 		};
 /* End PBXProject section */
-
-/* Begin PBXShellScriptBuildPhase section */
-		C1000000000000000000006A /* Copy Legacy App Icon */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(SRCROOT)/AppIcon.icon",
-			);
-			name = "Copy Legacy App Icon";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppIcon.icns",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${SRCROOT}/scripts/copy-legacy-app-icon.sh\"\n";
-		};
-		C1000000000000000000006B /* Copy Legacy App Icon */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(SRCROOT)/AppIcon.icon",
-			);
-			name = "Copy Legacy App Icon";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppIcon.icns",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${SRCROOT}/scripts/copy-legacy-app-icon.sh\"\n";
-		};
-/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXResourcesBuildPhase section */
 		C10000000000000000000067 /* Resources */ = {
@@ -581,7 +524,7 @@
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_TESTABILITY = YES;
 				GCC_DYNAMIC_NO_PIC = NO;
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
@@ -598,7 +541,7 @@
 				CLANG_ENABLE_OBJC_ARC = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_VERSION = 5.0;
@@ -613,7 +556,7 @@
 				DEFINES_MODULE = YES;
 				DYLIB_INSTALL_NAME_BASE = "@rpath";
 				ENABLE_TESTABILITY = YES;
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
 				PRODUCT_MODULE_NAME = MTW4Core;
 				PRODUCT_NAME = MTW4Core;
 				SKIP_INSTALL = YES;
@@ -628,7 +571,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEFINES_MODULE = YES;
 				DYLIB_INSTALL_NAME_BASE = "@rpath";
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
 				PRODUCT_MODULE_NAME = MTW4Core;
 				PRODUCT_NAME = MTW4Core;
 				SKIP_INSTALL = YES;
@@ -651,7 +594,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
 				MARKETING_VERSION = 1.0;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				PRODUCT_BUNDLE_IDENTIFIER = local.mtw4.macos;
@@ -677,7 +620,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
 				MARKETING_VERSION = 1.0;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				PRODUCT_BUNDLE_IDENTIFIER = local.mtw4.macos;
@@ -703,7 +646,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
 				MARKETING_VERSION = 1.0;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				PRODUCT_BUNDLE_IDENTIFIER = local.mtw4.macos.debug;
@@ -729,7 +672,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
 				MARKETING_VERSION = 1.0;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				PRODUCT_BUNDLE_IDENTIFIER = local.mtw4.macos.debug;
@@ -747,7 +690,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = local.mtw4.macos.core.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -762,7 +705,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.3;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = local.mtw4.macos.core.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";

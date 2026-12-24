@@ -9,8 +9,7 @@ Main macOS menu-bar app. Shows battery levels and exclusive Off / ANC / Transpar
 - `UI/StatusMenu.swift` — menu-bar menu
 - `UI/StatusView.swift` — status window UI
 - `Info.plist`, `MTW4.entitlements`
-- Shared `../AppIcon.icon` — Tahoe / current macOS Icon Composer source
-- Shared `../scripts/copy-legacy-app-icon.sh` — builds macOS 15 `AppIcon.icns` with Icon Composer `ictool`
+- Shared `../AppIcon.icon` — current macOS Icon Composer source
 
 Import protocol, transport, and models from `MTW4Core`. Keep this target limited to session flow and presentation.
 

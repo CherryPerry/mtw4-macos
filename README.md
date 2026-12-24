@@ -23,7 +23,7 @@ xcodebuild -project MTW4-MacOS.xcodeproj -scheme MTW4Debug -configuration Debug 
 xcodebuild -project MTW4-MacOS.xcodeproj -scheme MTW4 -configuration Debug test
 ```
 
-GitHub Actions runs the same build and test commands on `macos-26`.
+GitHub Actions runs the same build and test commands on `xcode-27` with Xcode 27.3.
 
 ## Protocol
 
